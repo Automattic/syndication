@@ -781,18 +781,37 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		return isset( $args[ $index ] ) && is_string( $args[ $index ] ) ? $args[ $index ] : '';
 	}
 
+	/**
+	 * Get the title, description and caption from the post data sent with an image.
+	 *
+	 * Anything that isn't a string is left out, so the image keeps the value it got on upload.
+	 *
+	 * @param array $post_data Post data sent with the image.
+	 * @return string[] Post fields to update on the attachment.
+	 */
+	private static function get_image_details( $post_data ) {
+		$fields = array(
+			'post_title'   => true,
+			'post_content' => true,
+			'post_excerpt' => true,
+		);
+
+		return array_filter( array_intersect_key( $post_data, $fields ), 'is_string' );
+	}
+
 	public static function xmlrpc_add_thumbnail( $args ) {
 		global $wp_xmlrpc_server, $wpdb;
 
 		$wp_xmlrpc_server->escape( $args );
 
+		// Older senders stop at the URL, and a sender with no post for the image sends an empty string for it.
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
 		$post_ID             = (int) $args[3];
 		$thumbnail_url       = esc_url_raw( $args[4] );
 		$meta_key            = ! empty( $args[5] ) ? sanitize_text_field( $args[5] ) : '_thumbnail_id';
-		$thumbnail_post_data = $args[6];
+		$thumbnail_post_data = isset( $args[6] ) && '' !== $args[6] ? $args[6] : array();
 		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 7 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
@@ -811,6 +830,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		if ( ! self::can_write_thumbnail_meta( 'edit_post_meta', $post_ID, $meta_key ) ) {
 			return new IXR_Error( 401, __( 'Sorry, you are not allowed to edit this post.', 'push-syndication' ) );
+		}
+
+		if ( ! is_array( $thumbnail_post_data ) ) {
+			return new IXR_Error( 400, __( 'Sorry, the image details provided were not valid.', 'push-syndication' ) );
 		}
 
 		$thumbnail_raw = wp_remote_retrieve_body( wp_safe_remote_get( $thumbnail_url ) );
@@ -860,11 +883,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			$username,
 			$password,
 			$thumbnail_id,
-			array(
-				'post_title'   => $thumbnail_post_data['post_title'],
-				'post_content' => $thumbnail_post_data['post_content'],
-				'post_excerpt' => $thumbnail_post_data['post_excerpt'],
-			),
+			self::get_image_details( $thumbnail_post_data ),
 		);
 		// update caption and description of the image.
 		$result = $wp_xmlrpc_server->wp_editPost( $args );
@@ -922,11 +941,12 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$wp_xmlrpc_server->escape( $args );
 
+		// Older senders stop at the URL, and a sender with no post for the image sends an empty string for it.
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
 		$thumbnail_url       = esc_url_raw( $args[3] );
-		$thumbnail_post_data = $args[4];
+		$thumbnail_post_data = isset( $args[4] ) && '' !== $args[4] ? $args[4] : array();
 		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 5 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
@@ -937,6 +957,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		if ( ! current_user_can( 'upload_files' ) ) {
 			return new IXR_Error( 401, __( 'Sorry, you are not allowed to upload files.', 'push-syndication' ) );
+		}
+
+		if ( ! is_array( $thumbnail_post_data ) ) {
+			return new IXR_Error( 400, __( 'Sorry, the image details provided were not valid.', 'push-syndication' ) );
 		}
 
 		$thumbnail_raw = wp_remote_retrieve_body( wp_safe_remote_get( $thumbnail_url ) );
@@ -975,11 +999,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			$username,
 			$password,
 			$thumbnail_id,
-			array(
-				'post_title'   => $thumbnail_post_data['post_title'],
-				'post_content' => $thumbnail_post_data['post_content'],
-				'post_excerpt' => $thumbnail_post_data['post_excerpt'],
-			),
+			self::get_image_details( $thumbnail_post_data ),
 		);
 
 		// update caption and description of the image.

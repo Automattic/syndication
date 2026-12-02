@@ -138,6 +138,22 @@ class XmlrpcImageDetailsTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * Both methods, with post data that isn't a struct.
+	 *
+	 * @return array<string, array{0: string, 1: mixed}>
+	 */
+	public static function data_methods_and_non_array_post_data(): array {
+		$data = array();
+		foreach ( self::data_methods() as $name => list( $method ) ) {
+			$data[ $name . ', string' ]  = array( $method, 'A title' );
+			$data[ $name . ', integer' ] = array( $method, 123 );
+			$data[ $name . ', boolean' ] = array( $method, false );
+			$data[ $name . ', date' ]    = array( $method, new \IXR_Date( 0 ) );
+		}
+		return $data;
+	}
+
+	/**
 	 * Call a method as a remote site would: through the XML the client sends.
 	 *
 	 * @param string $method  Method to call.
@@ -232,6 +248,100 @@ class XmlrpcImageDetailsTest extends WPIntegrationTestCase {
 		$this->assertIsInt( $attachment_id );
 		$this->assertSame( '', get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) );
 		$this->assertStringContainsString( 'alt=""', wp_get_attachment_image( $attachment_id ) );
+	}
+
+	/**
+	 * Senders from before image details were sent stopped at the URL.
+	 *
+	 * @dataProvider data_methods
+	 *
+	 * @param string $method Method to call.
+	 */
+	public function test_missing_post_data_stores_the_image( string $method ): void {
+		$attachment_id = $this->call( $method, array() );
+
+		$this->assertIsInt( $attachment_id );
+		$this->assertSame( 'image.png', get_post( $attachment_id )->post_title );
+		$this->assertSame( '', get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * The first senders stopped at the URL, with no meta key either.
+	 */
+	public function test_missing_meta_key_sets_the_featured_image(): void {
+		$attachment_id = $this->call_with_args( 'xmlrpc_add_thumbnail', array( '1', self::USERNAME, self::PASSWORD, $this->post_id, self::IMAGE_URL ) );
+
+		$this->assertIsInt( $attachment_id );
+		$this->assertSame( $attachment_id, get_post_thumbnail_id( $this->post_id ) );
+	}
+
+	/**
+	 * A sender whose image isn't an attachment has no post, which XML-RPC carries as an empty string.
+	 *
+	 * @dataProvider data_methods
+	 *
+	 * @param string $method Method to call.
+	 */
+	public function test_empty_post_data_stores_the_image( string $method ): void {
+		$attachment_id = $this->call( $method, array( '', '' ) );
+
+		$this->assertIsInt( $attachment_id );
+		$this->assertSame( 'image.png', get_post( $attachment_id )->post_title );
+	}
+
+	/**
+	 * Post data of any other type is refused before the image is fetched.
+	 *
+	 * @dataProvider data_methods_and_non_array_post_data
+	 *
+	 * @param string $method    Method to call.
+	 * @param mixed  $post_data Post data.
+	 */
+	public function test_non_array_post_data_is_refused_before_fetching( string $method, $post_data ): void {
+		$this->assert_refused_before_fetching( $this->call( $method, array( $post_data, 'Alt text' ) ) );
+	}
+
+	/**
+	 * Details that weren't sent are left as they are on the uploaded image.
+	 *
+	 * @dataProvider data_methods
+	 *
+	 * @param string $method Method to call.
+	 */
+	public function test_missing_details_are_left_out( string $method ): void {
+		$attachment_id = $this->call( $method, array( array( 'post_excerpt' => 'A caption' ), 'Alt text' ) );
+
+		$this->assertIsInt( $attachment_id );
+		$attachment = get_post( $attachment_id );
+		$this->assertSame( 'image.png', $attachment->post_title );
+		$this->assertSame( 'A caption', $attachment->post_excerpt );
+	}
+
+	/**
+	 * Details that aren't strings are left out, and the others are stored.
+	 *
+	 * @dataProvider data_methods
+	 *
+	 * @param string $method Method to call.
+	 */
+	public function test_non_string_details_are_left_out( string $method ): void {
+		$attachment_id = $this->call(
+			$method,
+			array(
+				array(
+					'post_title'   => array( 'key' => 'value' ),
+					'post_content' => array( 'key' => 'value' ),
+					'post_excerpt' => 'A caption',
+				),
+				'Alt text',
+			)
+		);
+
+		$this->assertIsInt( $attachment_id );
+		$attachment = get_post( $attachment_id );
+		$this->assertSame( 'image.png', $attachment->post_title );
+		$this->assertSame( '', $attachment->post_content );
+		$this->assertSame( 'A caption', $attachment->post_excerpt );
 	}
 
 	/**
