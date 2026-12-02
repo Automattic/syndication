@@ -163,6 +163,11 @@ class WP_Push_Syndication_Server {
 			)
 		);
 
+		// Only the plugin writes these: update_post_meta() doesn't consult the auth callback, but custom fields do.
+		foreach ( array( 'syn_post_guid', 'syn_source_site_id' ) as $meta_key ) {
+			register_post_meta( '', $meta_key, array( 'auth_callback' => '__return_false' ) );
+		}
+
 		$this->push_syndicate_default_settings = array(
 			'selected_pull_sitegroups' => array(),
 			'selected_post_types'      => array( 'post' ),

@@ -53,6 +53,8 @@ Custom fields on posts on this site:
 | `syn_post_guid` | Pulled posts | The feed item's unique ID, used to find the post on later pulls. |
 | `syn_source_site_id` | Pulled posts | The ID of the site it was pulled from. |
 
+Only the plugin writes `syn_post_guid` and `syn_source_site_id`. They're registered with an `auth_callback` that refuses everyone, so the Custom Fields box and XML-RPC neither show nor change them, and they aren't in the REST API. The plugin's own writes use `update_post_meta()`, which doesn't consult it. On multisite, super admins pass every such check. `post_uniqueid` and `syn_source_url` aren't registered that way, because XML-RPC pushes add them to the remote copy as ordinary custom fields, using whatever account the site's credentials belong to.
+
 A pushed post's state on each site is one of:
 
 - **new:** never pushed there, or its remote copy no longer exists. The next push creates a copy.
