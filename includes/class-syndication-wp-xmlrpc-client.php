@@ -809,7 +809,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		$username            = $args[1];
 		$password            = $args[2];
 		$post_ID             = (int) $args[3];
-		$thumbnail_url       = esc_url_raw( $args[4] );
+		$thumbnail_url       = esc_url_raw( self::get_string_arg( $args, 4 ) );
 		$meta_key            = ! empty( $args[5] ) ? sanitize_text_field( $args[5] ) : '_thumbnail_id';
 		$thumbnail_post_data = isset( $args[6] ) && '' !== $args[6] ? $args[6] : array();
 		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 7 ) ) );
@@ -945,7 +945,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
-		$thumbnail_url       = esc_url_raw( $args[3] );
+		$thumbnail_url       = esc_url_raw( self::get_string_arg( $args, 3 ) );
 		$thumbnail_post_data = isset( $args[4] ) && '' !== $args[4] ? $args[4] : array();
 		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 5 ) ) );
 

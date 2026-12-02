@@ -391,4 +391,26 @@ class XmlrpcImageDetailsTest extends WPIntegrationTestCase {
 
 		$this->assertSame( 'Alt text', get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) );
 	}
+
+	/**
+	 * A URL that isn't a string returns an error.
+	 *
+	 * @dataProvider data_methods
+	 *
+	 * @param string $method Method to call.
+	 */
+	public function test_non_string_url_returns_an_error( string $method ): void {
+		add_filter(
+			'pre_http_request',
+			static function () {
+				return new \WP_Error( 'http_request_failed', 'A valid URL was not provided.' );
+			},
+			20
+		);
+
+		$result = $this->call( $method, array( self::DETAILS, 'Alt text' ), array( 'key' => 'value' ) );
+
+		$this->assertInstanceOf( \IXR_Error::class, $result );
+		$this->assertSame( 0, $this->count_attachments(), 'No attachment should be created.' );
+	}
 }
