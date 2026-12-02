@@ -53,6 +53,41 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		// TODO: on delete post, delete thumbnail.
 	}
 
+	/**
+	 * Make an XML-RPC request, treating a fault that isn't a struct as a failed call.
+	 *
+	 * @param mixed ...$args The method name, followed by its arguments.
+	 * @return bool True if the request succeeded, false otherwise.
+	 * @throws Error If anything but reading the fault fails.
+	 */
+	public function query( ...$args ) {
+		$this->message = false;
+
+		try {
+			return parent::query( ...$args );
+		} catch ( Error $e ) {
+			// IXR_Message reads the fault's code and message without checking its type.
+			if ( ! $this->message instanceof IXR_Message || 'fault' !== $this->message->messageType ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Core property name.
+				throw $e;
+			}
+
+			$this->unexpected_reply();
+			return false;
+		}
+	}
+
+	/**
+	 * Record that the last reply wasn't of the expected type.
+	 *
+	 * @return WP_Error The error, also available from getErrorCode() and getErrorMessage().
+	 */
+	private function unexpected_reply() {
+		// The code IXR_Client uses for a reply it can't parse.
+		$this->error = new IXR_Error( -32700, __( 'The remote site sent an unexpected reply.', 'push-syndication' ) );
+
+		return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
+	}
+
 	private function get_thumbnail_meta_keys( $post_id ) {
 		// Support for non-core images, like from the Multiple Post Thumbnail plugin.
 		return apply_filters( 'syn_xmlrpc_push_thumbnail_metas', array( '_thumbnail_id' ), $post_id );
@@ -186,13 +221,24 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 		}
 
-		$remote_post_id = (int) $this->getResponse();
+		$remote_post_id = $this->getResponse();
 
-		if ( $this->send_thumbnail ) {
-			$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
+		if ( ! is_numeric( $remote_post_id ) || (int) $remote_post_id < 1 ) {
+			return $this->unexpected_reply();
 		}
 
-		do_action( 'syn_xmlrpc_push_new_post_success', $remote_post_id, $post_ID );
+		$remote_post_id = (int) $remote_post_id;
+
+		// The post exists now, so a failure here must not lose its ID.
+		try {
+			if ( $this->send_thumbnail ) {
+				$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
+			}
+
+			do_action( 'syn_xmlrpc_push_new_post_success', $remote_post_id, $post_ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing public hook and variables.
+		} catch ( Throwable $e ) {
+			Syndication_Logger::log_post_error( $this->site_ID, 'callback_error', Syndication_Logger::describe_throwable( $e ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+		}
 
 		return $remote_post_id;
 	}
@@ -212,12 +258,25 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		$remote_post = $this->get_remote_post( $remote_post_id );
 
 		if ( ! $remote_post ) {
+			if ( 404 !== $this->getErrorCode() ) {
+				return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
+			}
+
 			return new WP_Error( 'syn-remote-post-not-found', __( 'Remote post doesn\'t exist.', 'push-syndication' ) );
+		}
+
+		// Without the remote custom fields, the edit would add a second copy of each.
+		if ( ! isset( $remote_post['custom_fields'] ) || ! is_array( $remote_post['custom_fields'] ) ) {
+			return $this->unexpected_reply();
 		}
 
 		// Delete existing metadata to avoid duplicates.
 		$args['custom_fields'] = array();
 		foreach ( $remote_post['custom_fields'] as $custom_field ) {
+			if ( ! is_array( $custom_field ) || ! isset( $custom_field['id'], $custom_field['key'] ) ) {
+				return $this->unexpected_reply();
+			}
+
 			$args['custom_fields'][] = array( 
 				'id'              => $custom_field['id'],
 				'meta_key_lookup' => $custom_field['key'],
@@ -282,6 +341,10 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 		}
 
+		if ( true !== $this->getResponse() ) {
+			return $this->unexpected_reply();
+		}
+
 		if ( $this->send_thumbnail ) {
 			$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
 		}
@@ -344,7 +407,14 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 					if ( ! $result ) {
 						return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 					}
-					$new_image_ids[ $key ][ $index ] = (int) $this->getResponse();
+
+					$new_image_id = $this->getResponse();
+
+					if ( ! is_numeric( $new_image_id ) || (int) $new_image_id < 1 ) {
+						return $this->unexpected_reply();
+					}
+
+					$new_image_ids[ $key ][ $index ] = (int) $new_image_id;
 				}
 			}
 		}
@@ -381,6 +451,10 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 
 		if ( ! $result ) {
 			return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
+		}
+
+		if ( true !== $this->getResponse() ) {
+			return $this->unexpected_reply();
 		}
 
 		return true;
@@ -502,6 +576,12 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		return true;
 	}
 
+	/**
+	 * Get a post from the remote site.
+	 *
+	 * @param int $remote_post_id Remote post ID.
+	 * @return array|false The post, or false if the call failed or the reply isn't that post.
+	 */
 	public function get_remote_post( $remote_post_id ) {
 
 		$result = $this->query(
@@ -516,7 +596,14 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			return false;
 		}
 
-		return $this->getResponse();
+		$remote_post = $this->getResponse();
+
+		if ( ! is_array( $remote_post ) || ! isset( $remote_post['post_id'] ) || ! is_scalar( $remote_post['post_id'] ) || (int) $remote_post_id !== (int) $remote_post['post_id'] ) {
+			$this->unexpected_reply();
+			return false;
+		}
+
+		return $remote_post;
 	}
 
 	/**
@@ -580,6 +667,11 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 
 			$posts_list = $this->getResponse();
 
+			// A reply that isn't a list of posts is no answer, the same as a failed call.
+			if ( ! is_array( $posts_list ) ) {
+				break;
+			}
+
 			if ( empty( $posts_list ) ) {
 				return false;
 			}
@@ -587,18 +679,22 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			$has_unseen_posts = false;
 
 			foreach ( $posts_list as $post ) {
+				if ( ! is_array( $post ) || ! isset( $post['post_id'] ) || ! is_scalar( $post['post_id'] ) ) {
+					break 2;
+				}
+
 				if ( isset( $seen_ids[ $post['post_id'] ] ) ) {
 					continue;
 				}
 				$seen_ids[ $post['post_id'] ] = true;
 				$has_unseen_posts             = true;
 
-				if ( empty( $post['custom_fields'] ) ) {
+				if ( empty( $post['custom_fields'] ) || ! is_array( $post['custom_fields'] ) ) {
 					continue;
 				}
 
 				foreach ( $post['custom_fields'] as $field ) {
-					if ( isset( $field['key'], $field['value'] ) &&
+					if ( is_array( $field ) && isset( $field['key'], $field['value'] ) &&
 						$meta_key === $field['key'] &&
 						$meta_value === $field['value']
 					) {
@@ -632,14 +728,17 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		return false;
 	}
 
+	/**
+	 * Check if a post exists on the remote site.
+	 *
+	 * @param int $remote_post_id Remote post ID.
+	 * @return bool False only if the remote site says the post doesn't exist.
+	 */
 	public function is_post_exists( $remote_post_id ) {
-		$remote_post = $this->get_remote_post( $remote_post_id );
-
-		if ( ! $remote_post || $remote_post_id != $remote_post['post_id'] ) {
-			return false;
-		}
-
-		return true;
+		// As for WordPress.com REST, only a 404 says the post is gone. The caller recreates
+		// a missing post and doesn't delete it, so treating any other failure as missing would
+		// duplicate the post or leave it behind; let the following edit or delete report the error.
+		return $this->get_remote_post( $remote_post_id ) || 404 !== $this->getErrorCode();
 	}
 
 	protected function convert_date_gmt( $date_gmt, $date ) {

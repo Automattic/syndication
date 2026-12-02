@@ -140,12 +140,16 @@ Fires after a post's first push to a site, whether it succeeded or not.
 - `mixed $result` The remote post's ID on success, or a `WP_Error`. A client filter that skips the post makes it `true`.
 - `int $post_ID`, `WP_Post $site`, `string $transport_type`, `$client`, `array $info`
 
+`$client` is `null` if an error stopped it from being created.
+
 ### syn_post_push_edit_post
 
 Fires after a remote copy is updated, whether it succeeded or not.
 
 - `mixed $result` A truthy value on success (the remote post's ID over XML-RPC, this post's ID over WordPress.com REST, `true` when a client filter skipped the update), or a `WP_Error`.
 - `int $post_ID`, `WP_Post $site`, `string $transport_type`, `$client`, `array $info`
+
+`$client` is `null` if an error stopped it from being created.
 
 ### syn_schedule_delete_content
 
@@ -166,6 +170,8 @@ Fires after a remote copy is deleted, because the post was trashed or deleted or
 
 - `true|WP_Error $result`
 - `int $ext_ID`, `int $post_ID`, `int $site_ID`, `string $transport_type`, `$client`
+
+`$client` is `null` if an error stopped it from being created.
 
 ### syndication_cli_push_all_posts_pause
 

@@ -315,6 +315,19 @@ class Syndication_Logger {
 	}
 
 	/**
+	 * Describe an exception or error for the log.
+	 *
+	 * Leaves out its message and trace, which can hold credentials.
+	 *
+	 * @param Throwable $throwable The exception or error.
+	 * @return string
+	 */
+	public static function describe_throwable( $throwable ) {
+		/* translators: 1: PHP class of the error, 2: file name, 3: line number. */
+		return sprintf( __( 'Unexpected %1$s in %2$s on line %3$d.', 'push-syndication' ), get_class( $throwable ), wp_basename( $throwable->getFile() ), $throwable->getLine() );
+	}
+
+	/**
 	 * Pass post level events to logger function
 	 *
 	 * @param  string $msg_type Event type success/error/info.
