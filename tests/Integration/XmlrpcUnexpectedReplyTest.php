@@ -112,7 +112,7 @@ class XmlrpcUnexpectedReplyTest extends WPIntegrationTestCase {
 	 * @return array
 	 */
 	public function data_unexpected_replies(): array {
-		return array(
+		$replies = array(
 			'string'                       => array( self::reply( '<string>x</string>' ) ),
 			'int'                          => array( self::reply( '<int>5</int>' ) ),
 			'bool'                         => array( self::reply( '<boolean>1</boolean>' ) ),
@@ -120,9 +120,15 @@ class XmlrpcUnexpectedReplyTest extends WPIntegrationTestCase {
 			'struct without expected keys' => array( self::reply( '<struct><member><name>a</name><value><string>b</string></value></member></struct>' ) ),
 			'list of strings'              => array( self::reply( '<array><data><value><string>b</string></value></data></array>' ) ),
 			'not XML'                      => array( 'x' ),
-			'fault that is a string'       => array( '<?xml version="1.0"?><methodResponse><fault><value><string>x</string></value></fault></methodResponse>' ),
 			'fault that is a date'         => array( '<?xml version="1.0"?><methodResponse><fault><value><dateTime.iso8601>20260101T00:00:00Z</dateTime.iso8601></value></fault></methodResponse>' ),
 		);
+
+		// PHP 7.4 only warns, inside core, when it reads this fault, and PHPUnit makes that an exception.
+		if ( PHP_VERSION_ID >= 80000 ) {
+			$replies['fault that is a string'] = array( '<?xml version="1.0"?><methodResponse><fault><value><string>x</string></value></fault></methodResponse>' );
+		}
+
+		return $replies;
 	}
 
 	/**
@@ -227,7 +233,7 @@ class XmlrpcUnexpectedReplyTest extends WPIntegrationTestCase {
 	 * A connection test that gets an unreadable fault fails.
 	 */
 	public function test_connection_fails_on_an_unreadable_fault(): void {
-		$this->replies['*'] = '<?xml version="1.0"?><methodResponse><fault><value><string>x</string></value></fault></methodResponse>';
+		$this->replies['*'] = '<?xml version="1.0"?><methodResponse><fault><value><dateTime.iso8601>20260101T00:00:00Z</dateTime.iso8601></value></fault></methodResponse>';
 
 		$this->assertFalse( $this->client->test_connection() );
 	}
