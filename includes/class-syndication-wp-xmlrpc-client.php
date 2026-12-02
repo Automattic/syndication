@@ -58,6 +58,18 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		return apply_filters( 'syn_xmlrpc_push_thumbnail_metas', array( '_thumbnail_id' ), $post_id );
 	}
 
+	/**
+	 * Get an image's alt text, which may have been stored as something other than a string.
+	 *
+	 * @param int|string $attachment_id Attachment ID.
+	 * @return string Alt text, or an empty string if it isn't a string.
+	 */
+	private function get_image_alt_text( $attachment_id ) {
+		$alt_text = get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
+
+		return is_string( $alt_text ) ? $alt_text : '';
+	}
+
 	public function post_push_send_thumbnail( $remote_post_id, $post_id ) {
 
 		$thumbnail_meta_keys = $this->get_thumbnail_meta_keys( $post_id ); 
@@ -101,7 +113,7 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			// pass thumbnail data and meta into the addThumnail to sync caption, description and alt-text.
 			// has to be this way since mw_newMediaObject doesn't allow to pass description and caption along.
 			$thumbnail_post_data = get_post( $thumbnail_id );
-			$thumbnail_alt_text  = get_post_meta( $thumbnail_id, '_wp_attachment_image_alt', true );
+			$thumbnail_alt_text  = $this->get_image_alt_text( $thumbnail_id );
 			
 			$result = $this->query(
 				'syndication.addThumbnail',
@@ -317,7 +329,7 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 					// do upload, get new ID back.
 					list( $thumbnail_url ) = wp_get_attachment_image_src( $id, 'full' );
 					$thumbnail_post_data   = get_post( $id );
-					$thumbnail_alt_text    = trim( get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+					$thumbnail_alt_text    = trim( $this->get_image_alt_text( $id ) );
 
 					$result = $this->query(
 						'syndication.postGalleryImage',

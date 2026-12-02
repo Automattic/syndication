@@ -162,4 +162,29 @@ class XmlrpcGalleryPushTest extends WPIntegrationTestCase {
 		$this->assertWPError( $result );
 		$this->assertArrayNotHasKey( 'wp.editPost', $this->calls );
 	}
+
+	/**
+	 * Alt text stored as anything but a string is sent as an empty string.
+	 */
+	public function test_non_string_alt_text_is_sent_as_empty_string(): void {
+		$attachment_id = $this->attachment();
+		update_post_meta( $attachment_id, '_wp_attachment_image_alt', array( 'key' => 'value' ) );
+
+		$result = $this->client->new_post( $this->post_with( '[gallery ids="' . $attachment_id . '"]' ) );
+
+		$this->assertSame( 99, $result );
+		$this->assertSame( '', $this->calls['syndication.postGalleryImage'][5] );
+	}
+
+	/**
+	 * Alt text is sent as stored.
+	 */
+	public function test_alt_text_is_sent(): void {
+		$attachment_id = $this->attachment();
+		update_post_meta( $attachment_id, '_wp_attachment_image_alt', wp_slash( 'It\'s "alt" text' ) );
+
+		$this->client->new_post( $this->post_with( '[gallery ids="' . $attachment_id . '"]' ) );
+
+		$this->assertSame( 'It\'s "alt" text', $this->calls['syndication.postGalleryImage'][5] );
+	}
 }
