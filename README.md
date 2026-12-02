@@ -102,6 +102,14 @@ Yes. Each site on the network has its own sites, site groups and settings. To sy
 
 The highlights of recent releases are below. Every change, including older releases, is listed in [CHANGELOG.md](https://github.com/Automattic/syndication/blob/main/CHANGELOG.md).
 
+### 2.3.1
+
+- **Changed:** A feed that redirects to a different host on a private network, an unusual port or other credentials no longer pulls, unless you allow the host or port with a filter. Feeds configured there directly still pull.
+- **Changed:** The custom fields that link a pulled post to its feed item can no longer be edited, except by super admins on multisite. Accounts used to push over XML-RPC should be able to publish, or loop prevention doesn't recognize their posts.
+- **Fixed:** When one site fails, pushes, updates and deletions still reach the others, and the failure is in the logs.
+- **Fixed:** An XML-RPC site that can't be reached for a moment no longer gets a second copy of a post.
+- **Fixed:** Image alt text, titles, captions and descriptions arrive correctly over XML-RPC.
+
 ### 2.3.0
 
 - **Changed:** Existing XML sites keep publishing pulled posts, and "Delete pushed posts" is ticked on existing installs, so nothing changes on update. Both settings now work, so review them afterwards.
@@ -126,6 +134,10 @@ The highlights of recent releases are below. Every change, including older relea
 - **Fixed:** Filtering and pagination on the Syndication Logs screen.
 
 ## Upgrade Notice
+
+### 2.3.1
+
+Pushes and deletions still reach your other sites when one fails. Feeds that redirect to a different private host, an unusual port or other credentials no longer pull. Accounts that push over XML-RPC should be able to publish posts.
 
 ### 2.3.0
 
