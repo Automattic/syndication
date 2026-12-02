@@ -1574,24 +1574,33 @@ class WP_Push_Syndication_Server {
 			// check whether the site is enabled.
 			if ( 'on' === $site_enabled ) {
 				$transport_type = get_post_meta( $site_ID, 'syn_transport_type', true );
-				$client         = $this->get_site_client( $transport_type, $site_ID ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing variable.
-				if ( ! $client ) {
-					continue;
-				}
+				$client         = null;
 
-				if ( $client->is_post_exists( $ext_ID ) ) {
-					$push_delete_shortcircuit = apply_filters( 'syn_pre_push_delete_post_shortcircuit', false, $ext_ID, $post_ID, $site_ID, $transport_type, $client );
+				// One site's failure must not stop the deletes from the rest.
+				try {
+					$client = $this->get_site_client( $transport_type, $site_ID ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing variable.
+					if ( ! $client || ! $client->is_post_exists( $ext_ID ) ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing variable.
+						continue;
+					}
+
+					$push_delete_shortcircuit = apply_filters( 'syn_pre_push_delete_post_shortcircuit', false, $ext_ID, $post_ID, $site_ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing public hook and variables.
 					if ( true === $push_delete_shortcircuit ) {
 						continue;
 					}
 
-					$result = $client->delete_post( $ext_ID );
+					$result = $client->delete_post( $ext_ID ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing variable.
+				} catch ( Throwable $e ) {
+					$result = new WP_Error( 'syn-unexpected-error', Syndication_Logger::describe_throwable( $e ) );
+				}
 
-					do_action( 'syn_post_push_delete_post', $result, $ext_ID, $post_ID, $site_ID, $transport_type, $client );
+				if ( ! $result || is_wp_error( $result ) ) {
+					$delete_error_sites[ $site_ID ] = array( $ext_ID ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing variables.
+				}
 
-					if ( ! $result || is_wp_error( $result ) ) {
-						$delete_error_sites[ $site_ID ] = array( $ext_ID );
-					}
+				try {
+					do_action( 'syn_post_push_delete_post', $result, $ext_ID, $post_ID, $site_ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing public hook and variables.
+				} catch ( Throwable $e ) {
+					Syndication_Logger::log_post_error( $site_ID, 'callback_error', Syndication_Logger::describe_throwable( $e ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing variable.
 				}
 			}
 		}

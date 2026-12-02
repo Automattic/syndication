@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests that one destination's failure doesn't stop the rest of a push.
+ * Tests that one destination's failure doesn't stop the rest of a push or delete.
  *
  * @package Automattic\Syndication\Tests
  */
@@ -19,6 +19,7 @@ require_once __DIR__ . '/Syndication_Recording_Client.php';
  * The failing destination always comes first.
  *
  * @covers WP_Push_Syndication_Server::push_content
+ * @covers WP_Push_Syndication_Server::delete_content
  */
 class PushDestinationIsolationTest extends WPIntegrationTestCase {
 
@@ -436,6 +437,50 @@ class PushDestinationIsolationTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * Client methods a delete calls.
+	 *
+	 * @return array
+	 */
+	public function data_delete_methods(): array {
+		return array(
+			'existence check' => array( 'is_post_exists' ),
+			'delete'          => array( 'delete_post' ),
+		);
+	}
+
+	/**
+	 * A delete reaches the next destination, and the failed one is recorded.
+	 *
+	 * @dataProvider data_delete_methods
+	 *
+	 * @param string $method Method that throws.
+	 */
+	public function test_delete_reaches_the_next_destination( string $method ): void {
+		$this->already_pushed();
+		$this->client_throws( $method, true );
+
+		$GLOBALS['push_syndication_server']->delete_content( $this->post_id );
+
+		$this->assertContains( $this->good, $this->sites_called( 'delete_post' ) );
+		$this->assertSame( array( $this->bad => array( self::BAD_EXT_ID ) ), get_option( 'syn_delete_error_sites' ) );
+		$this->assert_logged( 'delete' );
+	}
+
+	/**
+	 * A callback that throws after a successful delete doesn't turn it into a failed one.
+	 */
+	public function test_callback_after_a_delete_does_not_undo_it(): void {
+		$this->already_pushed();
+		$this->callback_throws( 'syn_post_push_delete_post', 3 );
+
+		$GLOBALS['push_syndication_server']->delete_content( $this->post_id );
+
+		$this->assertSame( array( $this->bad, $this->good ), $this->sites_called( 'delete_post' ) );
+		$this->assertSame( array(), get_option( 'syn_delete_error_sites' ) );
+		$this->assert_logged( 'callback_error' );
+	}
+
+	/**
 	 * Make both sites XML-RPC, the first with the same reply to every method.
 	 *
 	 * @param string $bad_reply Reply body.
@@ -561,6 +606,24 @@ class PushDestinationIsolationTest extends WPIntegrationTestCase {
 
 		$this->assertContains( 'wp.deletePost', $this->good_calls );
 		$this->assert_bad_state( 'remove-error' );
+		$this->assert_logged( 'delete' );
+	}
+
+	/**
+	 * A delete reaches the destination after one with an unexpected reply.
+	 *
+	 * @dataProvider data_unexpected_replies
+	 *
+	 * @param string $reply Reply body.
+	 */
+	public function test_delete_after_an_unexpected_reply( string $reply ): void {
+		$this->use_xmlrpc( $reply );
+		$this->already_pushed();
+
+		$GLOBALS['push_syndication_server']->delete_content( $this->post_id );
+
+		$this->assertContains( 'wp.deletePost', $this->good_calls );
+		$this->assertSame( array( $this->bad => array( self::BAD_EXT_ID ) ), get_option( 'syn_delete_error_sites' ) );
 		$this->assert_logged( 'delete' );
 	}
 }
