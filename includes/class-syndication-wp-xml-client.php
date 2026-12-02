@@ -28,12 +28,11 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	/**
 	 * Prefix that XPath expressions use for elements in the site's XML namespace.
 	 *
-	 * XPath 1.0 has no default namespace, so in a feed declaring xmlns="..." an
-	 * unprefixed name such as //item matches nothing; //syn:item does.
+	 * Kept as an alias of the shared constant; see Syndication_XPath.
 	 *
 	 * @var string
 	 */
-	const XPATH_NAMESPACE_PREFIX = 'syn';
+	const XPATH_NAMESPACE_PREFIX = Syndication_XPath::NAMESPACE_PREFIX;
 
 	/**
 	 * @var int
@@ -300,14 +299,15 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing hook and property names.
 		do_action( 'push_syndication_event', 'pull_success', $this->site_ID );
 
-		self::register_xpath_namespace( $xml, $namespace );
+		Syndication_XPath::register_namespace( $xml, $namespace );
 
 		// TODO: handle constant strings in XML.
 		foreach ( $abs_nodes as $abs_node ) {
-			$values = self::evaluate_xpath( $xml, $abs_node['xpath'] );
+			$values = Syndication_XPath::evaluate( $xml, $abs_node['xpath'] );
 
 			if ( false === $values ) {
-				$this->log_invalid_xpath( $abs_node['xpath'] );
+				// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+				Syndication_XPath::log_invalid( $this->site_ID, $abs_node['xpath'] );
 				return array();
 			}
 
@@ -342,7 +342,7 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		}
 
 		foreach ( $items as $item ) {
-			self::register_xpath_namespace( $item, $namespace );
+			Syndication_XPath::register_namespace( $item, $namespace );
 
 			$item_fields            = array();
 			$enclosures             = array();
@@ -368,7 +368,8 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 				$feed_enclosures = $item->xpath( $enc_parent );
 
 				if ( false === $feed_enclosures ) {
-					$this->log_invalid_xpath( $enc_parent );
+					// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+					Syndication_XPath::log_invalid( $this->site_ID, $enc_parent );
 					return array();
 				}
 
@@ -380,10 +381,11 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			}
 
 			foreach ( $item_nodes as $save_location ) {
-				$values = self::evaluate_xpath( $item, $save_location['xpath'] );
+				$values = Syndication_XPath::evaluate( $item, $save_location['xpath'] );
 
 				if ( false === $values ) {
-					$this->log_invalid_xpath( $save_location['xpath'] );
+					// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+					Syndication_XPath::log_invalid( $this->site_ID, $save_location['xpath'] );
 					return array();
 				}
 
@@ -450,7 +452,7 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	private function get_encs( $feed_enclosures = array(), $enc_nodes = array(), $xml_namespace = null ) {
 		$enclosures = array();
 		foreach ( $feed_enclosures as $count => $enc ) {
-			self::register_xpath_namespace( $enc, $xml_namespace );
+			Syndication_XPath::register_namespace( $enc, $xml_namespace );
 
 			if ( isset( $this->enc_is_photo ) && 1 == $this->enc_is_photo ) {
 				$enc_array = array(
@@ -467,10 +469,11 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			}
 
 			foreach ( $enc_nodes as $post_value ) {
-				$enc_value = self::evaluate_xpath( $enc, $post_value['xpath'] );
+				$enc_value = Syndication_XPath::evaluate( $enc, $post_value['xpath'] );
 
 				if ( false === $enc_value ) {
-					$this->log_invalid_xpath( $post_value['xpath'] );
+					// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+					Syndication_XPath::log_invalid( $this->site_ID, $post_value['xpath'] );
 					return false;
 				}
 
@@ -484,54 +487,6 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		}
 
 		return $enclosures;
-	}
-
-	/**
-	 * Evaluate a node mapping's XPath expression, or unwrap its string(...) constant.
-	 *
-	 * SimpleXMLElement::xpath() doesn't throw: it returns false for an invalid
-	 * expression and an empty array when nothing matches.
-	 *
-	 * @param SimpleXMLElement $context The element to evaluate the expression against.
-	 * @param string           $xpath   The XPath expression, or a string(...) constant.
-	 * @return string[]|false The matched values, or false if the expression is invalid.
-	 */
-	private static function evaluate_xpath( $context, $xpath ) {
-		if ( 'string(' === substr( $xpath, 0, 7 ) ) {
-			return array( substr( $xpath, 7, -1 ) );
-		}
-
-		$values = $context->xpath( stripslashes( $xpath ) );
-
-		return false === $values ? false : array_map( 'strval', $values );
-	}
-
-	/**
-	 * Log an XPath expression in the node mapping that couldn't be evaluated.
-	 *
-	 * @param string $xpath The invalid XPath expression.
-	 */
-	private function log_invalid_xpath( $xpath ) {
-		// translators: %s: XPath expression from the site's node mapping.
-		$message = sprintf( __( 'Invalid XPath expression "%s" in the node mapping', 'push-syndication' ), $xpath );
-
-		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
-		Syndication_Logger::log_post_error( $this->site_ID, 'error', $message );
-	}
-
-	/**
-	 * Register the site's XML namespace for XPath on an element.
-	 *
-	 * Registrations don't carry over to the elements xpath() returns, so every
-	 * context an expression is evaluated against needs its own.
-	 *
-	 * @param SimpleXMLElement $element       The element XPath will be evaluated against.
-	 * @param string|null      $xml_namespace The site's XML namespace, if any.
-	 */
-	private static function register_xpath_namespace( $element, $xml_namespace ) {
-		if ( ! empty( $xml_namespace ) ) {
-			$element->registerXPathNamespace( self::XPATH_NAMESPACE_PREFIX, $xml_namespace );
-		}
 	}
 
 	/**
