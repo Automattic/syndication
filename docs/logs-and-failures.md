@@ -28,6 +28,7 @@ The screen shows the logs of up to 100 sites, fewer if some sites' logs haven't 
   - **Skipped items:** items with no unique ID, items of a post type that can't be pulled, items skipped because **Update pulled posts** is off, and items skipped by a filter.
   - **Errors:** feeds that couldn't be fetched or parsed, XPath expressions that aren't valid, and XML feeds where the post root matched nothing.
 - **Failure handling:** each automatic retry, and sites disabled after repeated failures.
+- **Other code:** an error in code attached to a hook that runs after a push, update or deletion (`callback_error`). The push, update or deletion itself isn't affected.
 - **Loop prevention:** when a check for a post's source site had to stop early (`loop_guard_incomplete`). See [Pushing posts](pushing.md#avoiding-loops).
 
 Information entries are only kept when `WP_DEBUG` is on, or when the [`syn_pre_debug_level`](hooks.md#syn_pre_debug_level) filter returns `info`. They include the start of each pull, feeds with no items, items skipped because of **Update pulled posts** or a filter, and automatic retries. Errors and successes are always kept, including items skipped for having no unique ID or a post type that can't be pulled.
@@ -42,7 +43,7 @@ When `WP_DEBUG` is on, each entry is also written to the PHP error log, as a lin
 
 ## Failed pushes
 
-When a site can't be reached, or refuses a push, the error is logged and the post's copy on that site is marked as failed. The next push of that post tries again; there's no automatic retry. Failed pushes don't count towards disabling a site.
+When a site can't be reached, refuses a push or sends a reply the plugin can't read, the error is logged, the post's copy on that site is marked as failed, and the push carries on with the next site. A PHP error during the push to a site is handled the same way; the log gives its type, file and line, but not its message, which could hold credentials. The next push of that post tries again; there's no automatic retry. Failed pushes don't count towards disabling a site.
 
 To push again straight away, save the post, or run [`wp syndication push_post`](wp-cli.md#push_post).
 
