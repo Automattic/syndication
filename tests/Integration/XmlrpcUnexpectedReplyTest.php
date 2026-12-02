@@ -206,6 +206,40 @@ class XmlrpcUnexpectedReplyTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * An unexpected reply to a gallery image upload fails the push, so no wrong ID is sent as content.
+	 *
+	 * @dataProvider data_unexpected_replies
+	 *
+	 * @param string $reply Reply to the upload.
+	 */
+	public function test_gallery_image_upload_fails( string $reply ): void {
+		// A number is the one reply that is expected here.
+		if ( false !== strpos( $reply, '<int>' ) ) {
+			$reply = self::reply( '<int>0</int>' );
+		}
+		$this->replies = array(
+			'syndication.postGalleryImage' => $reply,
+			'wp.getPost'                   => self::reply_with(
+				array(
+					'post_id'       => '77',
+					'custom_fields' => array(),
+				)
+			),
+			'wp.newPost'                   => self::reply_with( '77' ),
+			'*'                            => self::reply_with( true ),
+		);
+
+		$attachment_id = self::factory()->attachment->create_object( 'image.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) );
+		$post_id       = self::factory()->post->create( array( 'post_content' => '[gallery ids="' . $attachment_id . '"]' ) );
+
+		$this->assertWPError( $this->client->new_post( $post_id ) );
+		$this->assertWPError( $this->client->edit_post( $post_id, 77 ) );
+		$this->assertContains( 'syndication.postGalleryImage', $this->calls );
+		$this->assertNotContains( 'wp.newPost', $this->calls );
+		$this->assertNotContains( 'wp.editPost', $this->calls );
+	}
+
+	/**
 	 * An unexpected reply to the loop guard is no answer, so the push goes ahead.
 	 *
 	 * @dataProvider data_unexpected_replies

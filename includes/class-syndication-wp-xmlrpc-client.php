@@ -395,7 +395,14 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 					if ( ! $result ) {
 						return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 					}
-					$new_image_ids[ $key ][ $index ] = (int) $this->getResponse();
+
+					$new_image_id = $this->getResponse();
+
+					if ( ! is_numeric( $new_image_id ) || (int) $new_image_id < 1 ) {
+						return $this->unexpected_reply();
+					}
+
+					$new_image_ids[ $key ][ $index ] = (int) $new_image_id;
 				}
 			}
 		}
