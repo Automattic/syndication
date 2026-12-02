@@ -131,13 +131,93 @@ class XmlrpcUniqueIdTest extends WPIntegrationTestCase {
 	}
 
 	/**
-	 * A draft pushed by an account that can't publish carries the ID, and an Editor's guard finds it.
+	 * A draft pushed by an Author's account carries the ID, as that account can publish.
 	 */
-	public function test_guard_finds_draft_pushed_by_contributor(): void {
-		$copy_id = $this->push( $this->client_for( 'contributor' ), 'draft' );
+	public function test_guard_finds_draft_pushed_by_author(): void {
+		$client  = $this->client_for( 'author' );
+		$copy_id = $this->push( $client, 'draft' );
 
 		$this->assertSame( array( 'abc123' ), get_post_meta( $copy_id, 'post_uniqueid' ) );
-		$this->assertTrue( $this->client_for( 'editor' )->is_source_site_post( 'post_uniqueid', 'abc123' ) );
+		$this->assertTrue( $client->is_source_site_post( 'post_uniqueid', 'abc123' ) );
+	}
+
+	/**
+	 * A draft pushed by an account that can't publish is made, without the ID.
+	 */
+	public function test_draft_pushed_by_contributor_has_no_id(): void {
+		$copy_id = $this->push( $this->client_for( 'contributor' ), 'draft' );
+
+		$this->assertFalse( metadata_exists( 'post', $copy_id, 'post_uniqueid' ) );
+		$this->assertCount( 1, get_post_meta( $copy_id, 'syn_source_url' ), 'Other custom fields are still sent.' );
+		$this->assertFalse( $this->client_for( 'editor' )->is_source_site_post( 'post_uniqueid', 'abc123' ) );
+	}
+
+	/**
+	 * Each capability that custom fields are checked against, for roles that can and can't publish.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: bool}>
+	 */
+	public static function data_capabilities(): array {
+		$data = array();
+		foreach ( array( 'add_post_meta', 'edit_post_meta', 'delete_post_meta' ) as $capability ) {
+			$data[ "contributor, $capability" ] = array( 'contributor', $capability, false );
+			$data[ "author, $capability" ]      = array( 'author', $capability, true );
+			$data[ "editor, $capability" ]      = array( 'editor', $capability, true );
+		}
+		return $data;
+	}
+
+	/**
+	 * Writing the ID on your own post needs permission to publish posts.
+	 *
+	 * @dataProvider data_capabilities
+	 *
+	 * @param string $role       User role.
+	 * @param string $capability Capability.
+	 * @param bool   $allowed    Whether it should be allowed.
+	 */
+	public function test_writing_the_id_needs_permission_to_publish( string $role, string $capability, bool $allowed ): void {
+		$user_id = self::factory()->user->create( array( 'role' => $role ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->assertSame( $allowed, user_can( $user_id, $capability, $post_id, 'post_uniqueid' ) );
+		$this->assertTrue( user_can( $user_id, $capability, $post_id, 'another_field' ), 'Other custom fields are unaffected.' );
+	}
+
+	/**
+	 * The permission needed is the one for the post's own type.
+	 */
+	public function test_permission_is_for_the_post_type(): void {
+		register_post_type(
+			'syn_test_type',
+			array(
+				'capabilities' => array(
+					'publish_posts' => 'publish_syn_test_types',
+				),
+				'map_meta_cap' => true,
+			)
+		);
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'draft',
+				'post_type'   => 'syn_test_type',
+			)
+		);
+
+		$this->assertFalse( user_can( $user_id, 'add_post_meta', $post_id, 'post_uniqueid' ) );
+
+		get_user_by( 'id', $user_id )->add_cap( 'publish_syn_test_types' );
+		$allowed = user_can( $user_id, 'add_post_meta', $post_id, 'post_uniqueid' );
+		unregister_post_type( 'syn_test_type' );
+
+		$this->assertTrue( $allowed );
 	}
 
 	/**

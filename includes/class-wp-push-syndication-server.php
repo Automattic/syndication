@@ -168,6 +168,9 @@ class WP_Push_Syndication_Server {
 			register_post_meta( '', $meta_key, array( 'auth_callback' => '__return_false' ) );
 		}
 
+		// XML-RPC pushes write this to the remote copy, and the loop guard reads it there, as the account the other site uses.
+		register_post_meta( '', 'post_uniqueid', array( 'auth_callback' => array( __CLASS__, 'can_write_unique_id' ) ) );
+
 		$this->push_syndicate_default_settings = array(
 			'selected_pull_sitegroups' => array(),
 			'selected_post_types'      => array( 'post' ),
@@ -183,6 +186,23 @@ class WP_Push_Syndication_Server {
 		$this->version = get_option( 'syn_version' );
 
 		do_action( 'syn_after_init_server' );
+	}
+
+	/**
+	 * Whether a user may write a post's unique ID as a custom field.
+	 *
+	 * Accounts that sites push with need to be able to publish, so it's limited to users who can.
+	 *
+	 * @param bool   $allowed  Whether the user may write the field. Unused.
+	 * @param string $meta_key Meta key. Unused.
+	 * @param int    $post_id  Post ID.
+	 * @param int    $user_id  User ID.
+	 * @return bool
+	 */
+	public static function can_write_unique_id( $allowed, $meta_key, $post_id, $user_id ) {
+		$post_type = get_post_type_object( (string) get_post_type( $post_id ) );
+
+		return $post_type && user_can( $user_id, $post_type->cap->publish_posts );
 	}
 
 	public function register_syndicate_actions() {
