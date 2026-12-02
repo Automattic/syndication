@@ -770,6 +770,17 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		return current_user_can( $capability, $post_id, $meta_key );
 	}
 
+	/**
+	 * Get an argument that has to be a string.
+	 *
+	 * @param array $args  Arguments sent by the caller.
+	 * @param int   $index Position of the argument.
+	 * @return string The argument, or an empty string if it's missing or of another type.
+	 */
+	private static function get_string_arg( $args, $index ) {
+		return isset( $args[ $index ] ) && is_string( $args[ $index ] ) ? $args[ $index ] : '';
+	}
+
 	public static function xmlrpc_add_thumbnail( $args ) {
 		global $wp_xmlrpc_server, $wpdb;
 
@@ -782,7 +793,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		$thumbnail_url       = esc_url_raw( $args[4] );
 		$meta_key            = ! empty( $args[5] ) ? sanitize_text_field( $args[5] ) : '_thumbnail_id';
 		$thumbnail_post_data = $args[6];
-		$thumbnail_alt_text  = $args[7];
+		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 7 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
 		// an unauthenticated request can make this site fetch an arbitrary URL (SSRF).
@@ -862,7 +873,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			// Failed to update attachment post details.
 		}
 		// update alt text of the image.
-		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', $thumbnail_alt_text );
+		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', wp_slash( $thumbnail_alt_text ) );
 
 		return $thumbnail_id;
 	}
@@ -916,7 +927,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		$password            = $args[2];
 		$thumbnail_url       = esc_url_raw( $args[3] );
 		$thumbnail_post_data = $args[4];
-		$thumbnail_alt_text  = $args[5];
+		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 5 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
 		// an unauthenticated request can make this site fetch an arbitrary URL (SSRF).
@@ -979,7 +990,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			error_log( 'Syndication. xmlrpc_post_gallery_images Failed to update remote post attachments' );
 		}
 		// update alt text of the image.
-		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', $thumbnail_alt_text );
+		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', wp_slash( $thumbnail_alt_text ) );
 
 		return $thumbnail_id;
 	} //end of xmlrpc_post_gallery_images()
