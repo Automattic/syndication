@@ -163,7 +163,6 @@ class FeedRequestsTest extends WPIntegrationTestCase {
 			'public feed to loopback'                      => array( self::PUBLIC_FEED, 'http://127.0.0.1:9000/feed.xml' ),
 			'public feed to loopback on port 80'           => array( self::PUBLIC_FEED, 'http://127.0.0.1/feed.xml' ),
 			'public feed to a private host'                => array( self::PUBLIC_FEED, 'http://10.0.0.1/feed.xml' ),
-			'public feed to link-local'                    => array( self::PUBLIC_FEED, 'http://169.254.169.254/feed.xml' ),
 			'public feed with credentials to loopback'     => array( 'http://user:pass@93.184.216.34/feed.xml', 'http://127.0.0.1/feed.xml' ),
 			'public feed on an unusual port to loopback'   => array( 'http://93.184.216.34:9000/feed.xml', 'http://127.0.0.1:9000/feed.xml' ),
 			'private feed to loopback'                     => array( self::PRIVATE_FEED, 'http://127.0.0.1/feed.xml' ),
@@ -194,6 +193,29 @@ class FeedRequestsTest extends WPIntegrationTestCase {
 		$this->assertSame( array(), $client->get_posts() );
 		$this->assertFalse( $client->test_connection() );
 		$this->assertSame( array( $feed_url, $feed_url ), $this->transport->requested );
+	}
+
+	/**
+	 * Link-local hosts are refused wherever core's own check refuses them.
+	 *
+	 * Older WordPress versions, including the 6.4.0 that CI tests, allow them.
+	 *
+	 * @dataProvider data_clients
+	 *
+	 * @param string $transport_type WP_RSS or WP_XML.
+	 */
+	public function test_redirect_to_link_local_is_not_followed( string $transport_type ): void {
+		$location = 'http://169.254.169.254/feed.xml';
+
+		if ( wp_http_validate_url( $location ) ) {
+			$this->markTestSkipped( 'This WordPress version allows link-local hosts.' );
+		}
+
+		$this->serve_redirect( self::PUBLIC_FEED, $location );
+		$this->serve_feed( $location );
+
+		$this->assertSame( array(), $this->make_client( $transport_type, self::PUBLIC_FEED )->get_posts() );
+		$this->assertSame( array( self::PUBLIC_FEED ), $this->transport->requested );
 	}
 
 	/**
