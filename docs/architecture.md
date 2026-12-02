@@ -12,6 +12,7 @@ There's no autoloader. `push-syndication.php` loads everything from `includes/`:
 | `interface-syndication-client.php` | `Syndication_Client`, which every transport implements. |
 | `class-syndication-client-factory.php` | `Syndication_Client_Factory`, which builds a site's client from its transport ID. |
 | `class-syndication-wp-xmlrpc-client.php`, `class-syndication-wp-rest-client.php`, `class-syndication-wp-rss-client.php`, `class-syndication-wp-xml-client.php` | The four transports. The XML-RPC client also registers the `syndication.*` XML-RPC methods that receive featured images and gallery images. |
+| `class-syndication-feed-requests.php` | `Syndication_Feed_Requests`, which checks where the RSS and XML clients' feed requests lead. |
 | `class-syndication-logger.php`, `class-syndication-logger-viewer.php`, `class-syndication-admin-notices.php` | Logging, the Logs screen and admin notices. |
 | `class-syndication-event-counter.php`, `class-syndication-site-failure-monitor.php`, `class-syndication-site-auto-retry.php` | Counting pull failures, disabling failing sites, and retrying failed pulls. |
 | `class-syndication-encryption.php`, `interface-syndication-encryptor.php`, `class-syndication-encryptor-openssl.php`, `class-syndication-encryptor-mcrypt.php`, `push-syndicate-encryption.php` | Credential encryption, and the `push_syndicate_encrypt()` and `push_syndicate_decrypt()` helpers. The encryptor is available as `$GLOBALS['push_syndication_encryption']`. The MCrypt encryptor is only used below PHP 7.1, so it never runs on supported versions. |
