@@ -196,4 +196,52 @@ class XmlrpcThumbnailMetaKeyTest extends WPIntegrationTestCase {
 		$this->assertInstanceOf( \IXR_Error::class, $result );
 		$this->assertSame( array( 'original' ), get_post_meta( $this->post_id, 'syn_post_guid' ) );
 	}
+
+	/**
+	 * A revision's fields are its post's, so adding a thumbnail to one leaves the post's GUID field alone.
+	 *
+	 * @dataProvider data_guid_keys
+	 *
+	 * @param string $meta_key Meta key sent by the caller.
+	 */
+	public function test_add_thumbnail_to_revision_leaves_guid_field_alone( string $meta_key ): void {
+		update_post_meta( $this->post_id, 'syn_post_guid', 'original' );
+
+		$result = \Syndication_WP_XMLRPC_Client_Extensions::xmlrpc_add_thumbnail(
+			array( 1, 'syndication-author', self::PASSWORD, $this->revision_id(), 'http://example.com/image.jpg', $meta_key, array(), '' )
+		);
+
+		$this->assertInstanceOf( \IXR_Error::class, $result );
+		$this->assertFalse( $this->http_attempted, 'The image should not be fetched for a refused meta key.' );
+	}
+
+	/**
+	 * A revision's fields are its post's, so removing a thumbnail from one leaves the post's GUID field alone.
+	 *
+	 * @dataProvider data_guid_keys
+	 *
+	 * @param string $meta_key Meta key sent by the caller.
+	 */
+	public function test_delete_thumbnail_from_revision_leaves_guid_field_alone( string $meta_key ): void {
+		update_post_meta( $this->post_id, 'syn_post_guid', 'original' );
+
+		$result = \Syndication_WP_XMLRPC_Client_Extensions::xmlrpc_delete_thumbnail(
+			array( 1, 'syndication-author', self::PASSWORD, $this->revision_id(), $meta_key )
+		);
+
+		$this->assertInstanceOf( \IXR_Error::class, $result );
+		$this->assertSame( array( 'original' ), get_post_meta( $this->post_id, 'syn_post_guid' ) );
+	}
+
+	/**
+	 * Create a revision of the author's post.
+	 *
+	 * @return int Revision ID.
+	 */
+	private function revision_id(): int {
+		$revision_id = _wp_put_post_revision( $this->post_id );
+		$this->assertIsInt( $revision_id );
+
+		return $revision_id;
+	}
 }

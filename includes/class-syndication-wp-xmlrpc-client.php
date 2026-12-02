@@ -756,6 +756,12 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 	private static function can_write_thumbnail_meta( $capability, $post_id, $meta_key ) {
 		global $wpdb;
 
+		// The meta functions store a revision's fields on its post.
+		$parent_id = wp_is_post_revision( $post_id );
+		if ( $parent_id ) {
+			$post_id = $parent_id;
+		}
+
 		if ( '_thumbnail_id' === $meta_key ) {
 			return current_user_can( 'edit_post', $post_id );
 		}
