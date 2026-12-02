@@ -2027,7 +2027,8 @@ class WP_Push_Syndication_Server {
 
 		// Upgrade to 2.1.
 		if ( version_compare( $this->version, '2.0', '<=' ) ) {
-			$inserted_posts_by_site = $wpdb->get_col( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = 'syn_inserted_posts'" );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-off upgrade query.
+			$inserted_posts_by_site = $wpdb->get_col( "SELECT pm.post_id FROM $wpdb->postmeta pm INNER JOIN $wpdb->posts p ON p.ID = pm.post_id WHERE pm.meta_key = 'syn_inserted_posts' AND p.post_type = 'syn_site'" );
 			foreach ( $inserted_posts_by_site as $site_id ) {
 				$inserted_posts = get_post_meta( $site_id, 'syn_inserted_posts', true );
 
