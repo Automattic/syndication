@@ -25,6 +25,13 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 	private $site_ID;
 
 	/**
+	 * The feed URL that was set, as SimplePie's own becomes that of any feed it discovers.
+	 *
+	 * @var string
+	 */
+	private $configured_feed_url = '';
+
+	/**
 	 * Constructor.
 	 *
 	 * @param int $site_ID The site post ID.
@@ -81,36 +88,42 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 		}
 
 		parent::set_feed_url( $url );
+
+		$this->configured_feed_url = (string) $this->feed_url;
 	}
 
 	/**
 	 * Fetch and parse the feed.
 	 *
 	 * WP_SimplePie_File uses wp_safe_remote_request(), which refuses private
-	 * addresses. Feeds on an intranet have always worked, and the XML client
-	 * uses wp_remote_get(), so allow them for the duration of the fetch.
+	 * addresses, unusual ports and credentials. The configured feed may have any
+	 * of those, so requests to its own host skip that check. Feeds found on other
+	 * hosts by autodiscovery don't.
 	 *
 	 * @return bool True if the feed was fetched and parsed.
 	 */
 	public function init() {
+		$allow_feed_host = function ( $args, $url ) {
+			if ( Syndication_Feed_Requests::is_on_feed_host( $url, $this->configured_feed_url ) ) {
+				$args['reject_unsafe_urls'] = false;
+			}
+
+			return $args;
+		};
+
 		// phpcs:ignore WordPressVIPMinimum.Hooks.RestrictedHooks.http_request_args -- Only reject_unsafe_urls changes; the timeout is untouched.
-		add_filter( 'http_request_args', array( __CLASS__, 'allow_private_feed_hosts' ) );
-		$result = parent::init();
-		remove_filter( 'http_request_args', array( __CLASS__, 'allow_private_feed_hosts' ) );
+		add_filter( 'http_request_args', $allow_feed_host, 10, 2 );
 
-		return $result;
-	}
-
-	/**
-	 * Let a feed request reach a private address, as wp_remote_get() does.
-	 *
-	 * @param array $args HTTP request arguments.
-	 * @return array The arguments, with unsafe URLs allowed.
-	 */
-	public static function allow_private_feed_hosts( $args ) {
-		$args['reject_unsafe_urls'] = false;
-
-		return $args;
+		try {
+			return Syndication_Feed_Requests::run(
+				$this->configured_feed_url,
+				function () {
+					return parent::init();
+				}
+			);
+		} finally {
+			remove_filter( 'http_request_args', $allow_feed_host );
+		}
 	}
 
 	/**
