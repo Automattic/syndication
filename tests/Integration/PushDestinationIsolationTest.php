@@ -626,4 +626,25 @@ class PushDestinationIsolationTest extends WPIntegrationTestCase {
 		$this->assertSame( array( $this->bad => array( self::BAD_EXT_ID ) ), get_option( 'syn_delete_error_sites' ) );
 		$this->assert_logged( 'delete' );
 	}
+
+	/**
+	 * A callback that throws after the remote post was created doesn't lose its ID.
+	 */
+	public function test_xmlrpc_callback_after_a_new_post_keeps_its_id(): void {
+		$this->use_xmlrpc( '<?xml version="1.0"?><methodResponse><params><param><value><string>' . self::BAD_EXT_ID . '</string></value></param></params></methodResponse>' );
+		add_action(
+			'syn_xmlrpc_push_new_post_success',
+			function ( $remote_post_id ) {
+				if ( self::BAD_EXT_ID === $remote_post_id ) {
+					throw new RuntimeException( self::SECRET );
+				}
+			}
+		);
+
+		$this->push();
+
+		$this->assertContains( 'wp.newPost', $this->good_calls );
+		$this->assert_bad_state( 'success' );
+		$this->assert_logged( 'callback_error' );
+	}
 }

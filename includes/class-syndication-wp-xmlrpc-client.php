@@ -217,11 +217,16 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 
 		$remote_post_id = (int) $remote_post_id;
 
-		if ( $this->send_thumbnail ) {
-			$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
-		}
+		// The post exists now, so a failure here must not lose its ID.
+		try {
+			if ( $this->send_thumbnail ) {
+				$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
+			}
 
-		do_action( 'syn_xmlrpc_push_new_post_success', $remote_post_id, $post_ID );
+			do_action( 'syn_xmlrpc_push_new_post_success', $remote_post_id, $post_ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing public hook and variables.
+		} catch ( Throwable $e ) {
+			Syndication_Logger::log_post_error( $this->site_ID, 'callback_error', Syndication_Logger::describe_throwable( $e ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+		}
 
 		return $remote_post_id;
 	}
