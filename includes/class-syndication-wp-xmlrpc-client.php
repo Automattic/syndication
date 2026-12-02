@@ -58,6 +58,18 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		return apply_filters( 'syn_xmlrpc_push_thumbnail_metas', array( '_thumbnail_id' ), $post_id );
 	}
 
+	/**
+	 * Get an image's alt text, which may have been stored as something other than a string.
+	 *
+	 * @param int|string $attachment_id Attachment ID.
+	 * @return string Alt text, or an empty string if it isn't a string.
+	 */
+	private function get_image_alt_text( $attachment_id ) {
+		$alt_text = get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
+
+		return is_string( $alt_text ) ? $alt_text : '';
+	}
+
 	public function post_push_send_thumbnail( $remote_post_id, $post_id ) {
 
 		$thumbnail_meta_keys = $this->get_thumbnail_meta_keys( $post_id ); 
@@ -101,7 +113,7 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			// pass thumbnail data and meta into the addThumnail to sync caption, description and alt-text.
 			// has to be this way since mw_newMediaObject doesn't allow to pass description and caption along.
 			$thumbnail_post_data = get_post( $thumbnail_id );
-			$thumbnail_alt_text  = get_post_meta( $thumbnail_id, '_wp_attachment_image_alt', true );
+			$thumbnail_alt_text  = $this->get_image_alt_text( $thumbnail_id );
 			
 			$result = $this->query(
 				'syndication.addThumbnail',
@@ -317,7 +329,7 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 					// do upload, get new ID back.
 					list( $thumbnail_url ) = wp_get_attachment_image_src( $id, 'full' );
 					$thumbnail_post_data   = get_post( $id );
-					$thumbnail_alt_text    = trim( get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+					$thumbnail_alt_text    = trim( $this->get_image_alt_text( $id ) );
 
 					$result = $this->query(
 						'syndication.postGalleryImage',
@@ -758,19 +770,49 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		return current_user_can( $capability, $post_id, $meta_key );
 	}
 
+	/**
+	 * Get an argument that has to be a string.
+	 *
+	 * @param array $args  Arguments sent by the caller.
+	 * @param int   $index Position of the argument.
+	 * @return string The argument, or an empty string if it's missing or of another type.
+	 */
+	private static function get_string_arg( $args, $index ) {
+		return isset( $args[ $index ] ) && is_string( $args[ $index ] ) ? $args[ $index ] : '';
+	}
+
+	/**
+	 * Get the title, description and caption from the post data sent with an image.
+	 *
+	 * Anything that isn't a string is left out, so the image keeps the value it got on upload.
+	 *
+	 * @param array $post_data Post data sent with the image.
+	 * @return string[] Post fields to update on the attachment.
+	 */
+	private static function get_image_details( $post_data ) {
+		$fields = array(
+			'post_title'   => true,
+			'post_content' => true,
+			'post_excerpt' => true,
+		);
+
+		return array_filter( array_intersect_key( $post_data, $fields ), 'is_string' );
+	}
+
 	public static function xmlrpc_add_thumbnail( $args ) {
 		global $wp_xmlrpc_server, $wpdb;
 
 		$wp_xmlrpc_server->escape( $args );
 
+		// Older senders stop at the URL, and a sender with no post for the image sends an empty string for it.
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
 		$post_ID             = (int) $args[3];
-		$thumbnail_url       = esc_url_raw( $args[4] );
+		$thumbnail_url       = esc_url_raw( self::get_string_arg( $args, 4 ) );
 		$meta_key            = ! empty( $args[5] ) ? sanitize_text_field( $args[5] ) : '_thumbnail_id';
-		$thumbnail_post_data = $args[6];
-		$thumbnail_alt_text  = $args[7];
+		$thumbnail_post_data = isset( $args[6] ) && '' !== $args[6] ? $args[6] : array();
+		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 7 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
 		// an unauthenticated request can make this site fetch an arbitrary URL (SSRF).
@@ -786,8 +828,13 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			return new IXR_Error( 500, __( 'Please specify a valid post_ID.', 'push-syndication' ) );
 		}
 
-		if ( ! self::can_write_thumbnail_meta( 'edit_post_meta', $post_ID, $meta_key ) ) {
+		// A key that isn't a string comes out of sanitizing empty, and can't hold a thumbnail.
+		if ( '' === $meta_key || ! self::can_write_thumbnail_meta( 'edit_post_meta', $post_ID, $meta_key ) ) {
 			return new IXR_Error( 401, __( 'Sorry, you are not allowed to edit this post.', 'push-syndication' ) );
+		}
+
+		if ( ! is_array( $thumbnail_post_data ) ) {
+			return new IXR_Error( 400, __( 'Sorry, the image details provided were not valid.', 'push-syndication' ) );
 		}
 
 		$thumbnail_raw = wp_remote_retrieve_body( wp_safe_remote_get( $thumbnail_url ) );
@@ -837,11 +884,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			$username,
 			$password,
 			$thumbnail_id,
-			array(
-				'post_title'   => $thumbnail_post_data['post_title'],
-				'post_content' => $thumbnail_post_data['post_content'],
-				'post_excerpt' => $thumbnail_post_data['post_excerpt'],
-			),
+			self::get_image_details( $thumbnail_post_data ),
 		);
 		// update caption and description of the image.
 		$result = $wp_xmlrpc_server->wp_editPost( $args );
@@ -850,7 +893,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			// Failed to update attachment post details.
 		}
 		// update alt text of the image.
-		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', $thumbnail_alt_text );
+		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', wp_slash( $thumbnail_alt_text ) );
 
 		return $thumbnail_id;
 	}
@@ -899,12 +942,13 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$wp_xmlrpc_server->escape( $args );
 
+		// Older senders stop at the URL, and a sender with no post for the image sends an empty string for it.
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
-		$thumbnail_url       = esc_url_raw( $args[3] );
-		$thumbnail_post_data = $args[4];
-		$thumbnail_alt_text  = $args[5];
+		$thumbnail_url       = esc_url_raw( self::get_string_arg( $args, 3 ) );
+		$thumbnail_post_data = isset( $args[4] ) && '' !== $args[4] ? $args[4] : array();
+		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 5 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
 		// an unauthenticated request can make this site fetch an arbitrary URL (SSRF).
@@ -914,6 +958,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		if ( ! current_user_can( 'upload_files' ) ) {
 			return new IXR_Error( 401, __( 'Sorry, you are not allowed to upload files.', 'push-syndication' ) );
+		}
+
+		if ( ! is_array( $thumbnail_post_data ) ) {
+			return new IXR_Error( 400, __( 'Sorry, the image details provided were not valid.', 'push-syndication' ) );
 		}
 
 		$thumbnail_raw = wp_remote_retrieve_body( wp_safe_remote_get( $thumbnail_url ) );
@@ -952,11 +1000,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			$username,
 			$password,
 			$thumbnail_id,
-			array(
-				'post_title'   => $thumbnail_post_data['post_title'],
-				'post_content' => $thumbnail_post_data['post_content'],
-				'post_excerpt' => $thumbnail_post_data['post_excerpt'],
-			),
+			self::get_image_details( $thumbnail_post_data ),
 		);
 
 		// update caption and description of the image.
@@ -967,7 +1011,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			error_log( 'Syndication. xmlrpc_post_gallery_images Failed to update remote post attachments' );
 		}
 		// update alt text of the image.
-		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', $thumbnail_alt_text );
+		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', wp_slash( $thumbnail_alt_text ) );
 
 		return $thumbnail_id;
 	} //end of xmlrpc_post_gallery_images()

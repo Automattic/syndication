@@ -37,6 +37,13 @@ class XmlrpcThumbnailPushTest extends WPIntegrationTestCase {
 	private $thumbnail_calls = array();
 
 	/**
+	 * Alt text of each syndication.addThumbnail call received.
+	 *
+	 * @var array
+	 */
+	private $thumbnail_alt_texts = array();
+
+	/**
 	 * Hosts whose syndication.addThumbnail fails.
 	 *
 	 * @var string[]
@@ -57,6 +64,7 @@ class XmlrpcThumbnailPushTest extends WPIntegrationTestCase {
 		parent::set_up();
 
 		$this->thumbnail_calls         = array();
+		$this->thumbnail_alt_texts     = array();
 		$this->failing_thumbnail_hosts = array();
 		$this->sites                   = array();
 
@@ -94,8 +102,9 @@ class XmlrpcThumbnailPushTest extends WPIntegrationTestCase {
 				$response = (string) self::REMOTE_POST_IDS[ $host ];
 				break;
 			case 'syndication.addThumbnail':
-				$this->thumbnail_calls[] = array( $host, (int) $message->params[3] );
-				$response                = 900;
+				$this->thumbnail_calls[]     = array( $host, (int) $message->params[3] );
+				$this->thumbnail_alt_texts[] = $message->params[7];
+				$response                    = 900;
 				break;
 		}
 
@@ -202,5 +211,29 @@ class XmlrpcThumbnailPushTest extends WPIntegrationTestCase {
 		$this->push( $this->post_with_thumbnail() );
 
 		$this->assertSame( 2, did_action( 'syn_xmlrpc_push_new_post_success' ) );
+	}
+
+	/**
+	 * Alt text stored as anything but a string is sent as an empty string.
+	 */
+	public function test_non_string_alt_text_is_sent_as_empty_string(): void {
+		$post_id = $this->post_with_thumbnail();
+		update_post_meta( get_post_thumbnail_id( $post_id ), '_wp_attachment_image_alt', array( 'key' => 'value' ) );
+
+		$this->push( $post_id );
+
+		$this->assertSame( array( '', '' ), $this->thumbnail_alt_texts );
+	}
+
+	/**
+	 * Alt text is sent as stored.
+	 */
+	public function test_alt_text_is_sent(): void {
+		$post_id = $this->post_with_thumbnail();
+		update_post_meta( get_post_thumbnail_id( $post_id ), '_wp_attachment_image_alt', wp_slash( 'It\'s "alt" text' ) );
+
+		$this->push( $post_id );
+
+		$this->assertSame( array( 'It\'s "alt" text', 'It\'s "alt" text' ), $this->thumbnail_alt_texts );
 	}
 }
