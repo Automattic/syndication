@@ -1136,49 +1136,66 @@ class WP_Push_Syndication_Server {
 				$states_before_site = $slave_post_states;
 
 				$transport_type = get_post_meta( $site->ID, 'syn_transport_type', true );
-				$client         = $this->get_site_client( $transport_type, $site->ID );
-				if ( ! $client ) {
-					continue;
+				$client         = null;
+				$info           = null;
+
+				// One site's failure must not stop the push to the rest.
+				try {
+					$client = $this->get_site_client( $transport_type, $site->ID );
+					if ( ! $client ) {
+						continue;
+					}
+					$info = $this->get_site_info( $site->ID, $slave_post_states, $client );
+
+					// Check if post already exists on target to prevent syndication loops.
+					// Only before the first push: after that the target holds our own copy, which carries the same post_uniqueid.
+					if ( in_array( $info['state'], array( 'new', 'new-error' ), true ) && in_array( $transport_type, array( 'WP_REST', 'WP_XMLRPC' ), true ) ) {
+						$unique_id = get_post_meta( $post_ID, 'post_uniqueid', true );
+
+						if ( ! empty( $unique_id ) && $client->is_source_site_post( 'post_uniqueid', $unique_id, get_post_type( $post_ID ) ) ) {
+							$slave_post_states = $states_before_site;
+							continue;
+						}
+					}
+
+					if ( 'new' === $info['state'] || 'new-error' === $info['state'] ) { // States 'new' and 'new-error'.
+
+						$push_new_shortcircuit = apply_filters( 'syn_pre_push_new_post_shortcircuit', false, $post_ID, $site, $transport_type, $client, $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
+						if ( true === $push_new_shortcircuit ) {
+							continue;
+						}
+
+						$result = $client->new_post( $post_ID );
+					} else { // States 'success', 'edit-error' and 'remove-error'.
+						$push_edit_shortcircuit = apply_filters( 'syn_pre_push_edit_post_shortcircuit', false, $post_ID, $site, $transport_type, $client, $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
+						if ( true === $push_edit_shortcircuit ) {
+							$slave_post_states = $states_before_site;
+							continue;
+						}
+
+						$result = $client->edit_post( $post_ID, $info['ext_ID'] );
+					}
+				} catch ( Throwable $e ) {
+					$result = new WP_Error( 'syn-unexpected-error', Syndication_Logger::describe_throwable( $e ) );
+					// Without an answer from the site, keep treating a recorded copy as still there.
+					$info = $info ?? $this->take_site_info( $site->ID, $slave_post_states );
 				}
-				$info = $this->get_site_info( $site->ID, $slave_post_states, $client );
 
-				// Check if post already exists on target to prevent syndication loops.
-				// Only before the first push: after that the target holds our own copy, which carries the same post_uniqueid.
-				if ( in_array( $info['state'], array( 'new', 'new-error' ), true ) && in_array( $transport_type, array( 'WP_REST', 'WP_XMLRPC' ), true ) ) {
-					$unique_id = get_post_meta( $post_ID, 'post_uniqueid', true );
+				// The result is recorded before any callback runs, so one that throws can't change it.
+				try {
+					if ( 'new' === $info['state'] || 'new-error' === $info['state'] ) {
+						$this->validate_result_new_post( $result, $slave_post_states, $site->ID, $client );
+						$this->update_slave_post_states( $post_ID, $slave_post_states );
 
-					if ( ! empty( $unique_id ) && $client->is_source_site_post( 'post_uniqueid', $unique_id, get_post_type( $post_ID ) ) ) {
-						$slave_post_states = $states_before_site;
-						continue;
+						do_action( 'syn_post_push_new_post', $result, $post_ID, $site, $transport_type, $client, $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
+					} else {
+						$this->validate_result_edit_post( $result, $info['ext_ID'], $slave_post_states, $site->ID, $client );
+						$this->update_slave_post_states( $post_ID, $slave_post_states );
+
+						do_action( 'syn_post_push_edit_post', $result, $post_ID, $site, $transport_type, $client, $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
 					}
-				}
-
-				if ( 'new' === $info['state'] || 'new-error' === $info['state'] ) { // States 'new' and 'new-error'.
-
-					$push_new_shortcircuit = apply_filters( 'syn_pre_push_new_post_shortcircuit', false, $post_ID, $site, $transport_type, $client, $info );
-					if ( true === $push_new_shortcircuit ) {
-						continue;
-					}
-
-					$result = $client->new_post( $post_ID );
-
-					$this->validate_result_new_post( $result, $slave_post_states, $site->ID, $client );
-					$this->update_slave_post_states( $post_ID, $slave_post_states );
-
-					do_action( 'syn_post_push_new_post', $result, $post_ID, $site, $transport_type, $client, $info );
-				} else { // States 'success', 'edit-error' and 'remove-error'.
-					$push_edit_shortcircuit = apply_filters( 'syn_pre_push_edit_post_shortcircuit', false, $post_ID, $site, $transport_type, $client, $info );
-					if ( true === $push_edit_shortcircuit ) {
-						$slave_post_states = $states_before_site;
-						continue;
-					}
-
-					$result = $client->edit_post( $post_ID, $info['ext_ID'] );
-
-					$this->validate_result_edit_post( $result, $info['ext_ID'], $slave_post_states, $site->ID, $client );
-					$this->update_slave_post_states( $post_ID, $slave_post_states );
-
-					do_action( 'syn_post_push_edit_post', $result, $post_ID, $site, $transport_type, $client, $info );
+				} catch ( Throwable $e ) {
+					Syndication_Logger::log_post_error( $site->ID, 'callback_error', Syndication_Logger::describe_throwable( $e ) );
 				}
 			}
 		}
@@ -1189,40 +1206,62 @@ class WP_Push_Syndication_Server {
 				$states_before_site = $slave_post_states;
 
 				$transport_type = get_post_meta( $site->ID, 'syn_transport_type', true );
-				$client         = $this->get_site_client( $transport_type, $site->ID );
-				if ( ! $client ) {
-					continue;
-				}
-				$info = $this->get_site_info( $site->ID, $slave_post_states, $client );
+				$client         = null;
+				$info           = null;
+				$result         = null;
 
-				// if the post is not pushed we do not need to delete them.
-				if ( 'success' === $info['state'] || 'edit-error' === $info['state'] || 'remove-error' === $info['state'] ) {
-					// The same hooks as deleting the remote copies of a trashed post, so removals are logged.
-					$push_delete_shortcircuit = apply_filters( 'syn_pre_push_delete_post_shortcircuit', false, $info['ext_ID'], $post_ID, $site->ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
-					if ( true === $push_delete_shortcircuit ) {
-						$slave_post_states[ $info['state'] ][ $site->ID ] = $states_before_site[ $info['state'] ][ $site->ID ];
+				// One site's failure must not stop the removal from the rest.
+				try {
+					$client = $this->get_site_client( $transport_type, $site->ID );
+					if ( ! $client ) {
 						continue;
 					}
+					$info = $this->get_site_info( $site->ID, $slave_post_states, $client );
 
-					$result = $client->delete_post( $info['ext_ID'] );
+					// if the post is not pushed we do not need to delete them.
+					if ( 'success' === $info['state'] || 'edit-error' === $info['state'] || 'remove-error' === $info['state'] ) {
+						// The same hooks as deleting the remote copies of a trashed post, so removals are logged.
+						$push_delete_shortcircuit = apply_filters( 'syn_pre_push_delete_post_shortcircuit', false, $info['ext_ID'], $post_ID, $site->ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
+						if ( true === $push_delete_shortcircuit ) {
+							$slave_post_states[ $info['state'] ][ $site->ID ] = $states_before_site[ $info['state'] ][ $site->ID ];
+							continue;
+						}
 
-					do_action( 'syn_post_push_delete_post', $result, $info['ext_ID'], $post_ID, $site->ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
-
-					if ( is_wp_error( $result ) ) {
-						// Keep the remote ID, so the next push can retry the removal.
-						$slave_post_states['remove-error'][ $site->ID ] = array(
-							'error'  => $result,
-							'ext_ID' => (int) $info['ext_ID'],
-						);
+						$result = $client->delete_post( $info['ext_ID'] );
 					}
-				} else {
-					// Nothing is left to remove, so forget any earlier failure.
-					unset( $slave_post_states['remove-error'][ $site->ID ] );
+				} catch ( Throwable $e ) {
+					$result = new WP_Error( 'syn-unexpected-error', Syndication_Logger::describe_throwable( $e ) );
+					// Without an answer from the site, keep treating a recorded copy as still there.
+					$info = $info ?? $this->take_site_info( $site->ID, $slave_post_states );
 				}
-				$this->update_slave_post_states( $post_ID, $slave_post_states );
+
+				// The result is recorded before any callback runs, so one that throws can't change it.
+				try {
+					if ( 'success' === $info['state'] || 'edit-error' === $info['state'] || 'remove-error' === $info['state'] ) {
+						if ( is_wp_error( $result ) ) {
+							// Keep the remote ID, so the next push can retry the removal.
+							$slave_post_states['remove-error'][ $site->ID ] = array(
+								'error'  => $result,
+								'ext_ID' => (int) $info['ext_ID'],
+							);
+						}
+						$this->update_slave_post_states( $post_ID, $slave_post_states );
+
+						do_action( 'syn_post_push_delete_post', $result, $info['ext_ID'], $post_ID, $site->ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
+					} else {
+						if ( is_wp_error( $result ) ) {
+							Syndication_Logger::log_post_error( $site->ID, 'delete', $result->get_error_message() );
+						}
+
+						// Nothing is left to remove, so forget any earlier failure.
+						unset( $slave_post_states['remove-error'][ $site->ID ] );
+						$this->update_slave_post_states( $post_ID, $slave_post_states );
+					}
+				} catch ( Throwable $e ) {
+					Syndication_Logger::log_post_error( $site->ID, 'callback_error', Syndication_Logger::describe_throwable( $e ) );
+				}
 			}
 		}
-
 
 		/** End of critical section. */
 	}
@@ -1363,21 +1402,35 @@ class WP_Push_Syndication_Server {
 	 */
 	public function get_site_info( $site_ID, &$slave_post_states, $client ) {
 
-		if ( empty( $slave_post_states ) ) {
+		$remaining_states = $slave_post_states;
+		$info             = $this->take_site_info( $site_ID, $remaining_states ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing parameter name.
+
+		if ( 'new' === $info['state'] || ! $client->is_post_exists( $info['ext_ID'] ) ) {
 			return array( 'state' => 'new' );
 		}
 
-		foreach ( $slave_post_states as $state => $sites ) {
-			if ( isset( $sites[ $site_ID ] ) && is_array( $sites[ $site_ID ] ) && ! empty( $sites[ $site_ID ]['ext_ID'] ) ) {
-				if ( $client->is_post_exists( $sites[ $site_ID ]['ext_ID'] ) ) {
-					$info = array(
+		$slave_post_states = $remaining_states;
+
+		return $info;
+	}
+
+	/**
+	 * Take a site's recorded remote copy out of the states, without asking the site whether it still exists.
+	 *
+	 * @param int   $site_id           The site ID.
+	 * @param array $slave_post_states Array of slave post states, passed by reference.
+	 * @return array Site info with state and optional ext_ID.
+	 */
+	private function take_site_info( $site_id, &$slave_post_states ) {
+		if ( ! empty( $slave_post_states ) ) {
+			foreach ( $slave_post_states as $state => $sites ) {
+				if ( isset( $sites[ $site_id ] ) && is_array( $sites[ $site_id ] ) && ! empty( $sites[ $site_id ]['ext_ID'] ) ) {
+					unset( $slave_post_states[ $state ][ $site_id ] );
+
+					return array(
 						'state'  => $state,
-						'ext_ID' => $sites[ $site_ID ]['ext_ID'],
+						'ext_ID' => $sites[ $site_id ]['ext_ID'],
 					);
-					unset( $slave_post_states[ $state ] [ $site_ID ] );
-					return $info;
-				} else {
-					return array( 'state' => 'new' );
 				}
 			}
 		}
