@@ -1905,11 +1905,12 @@ class WP_Push_Syndication_Server {
 		}
 
 		// Only posts pulled from this site: a feed must not overwrite another feed's posts by reusing their GUIDs.
+		// The casts match the field names exactly: the collation alone also matches other cases and accents.
 		// A direct query avoids the processing and filters of WP_Query.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see posts pulled earlier in the same run.
 		$post_id = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT guid.post_id FROM $wpdb->postmeta guid INNER JOIN $wpdb->postmeta source ON source.post_id = guid.post_id AND source.meta_key = 'syn_source_site_id' AND source.meta_value = %s WHERE guid.meta_key = 'syn_post_guid' AND guid.meta_value = %s LIMIT 1",
+				"SELECT guid.post_id FROM $wpdb->postmeta guid INNER JOIN $wpdb->postmeta source ON source.post_id = guid.post_id AND source.meta_key = 'syn_source_site_id' AND source.meta_value = %s WHERE guid.meta_key = 'syn_post_guid' AND guid.meta_value = %s AND CAST( guid.meta_key AS BINARY ) = 'syn_post_guid' AND CAST( source.meta_key AS BINARY ) = 'syn_source_site_id' LIMIT 1",
 				(string) $site->ID,
 				$guid
 			)
