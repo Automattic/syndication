@@ -38,7 +38,9 @@ The post's status is sent as it is. Saving a draft with site groups ticked creat
 
 The plugin remembers the ID of each remote copy, per site. Later pushes update that copy rather than creating another. If the remote copy has been deleted on the other site, the next push creates a new one.
 
-When a remote site can't be reached or refuses a push, the error is recorded and the next push tries again. Errors appear in the [logs](logs-and-failures.md).
+When a remote site can't be reached, refuses a push or sends a reply the plugin can't read, the error is recorded and the next push tries again. The other sites still get the push. Errors appear in the [logs](logs-and-failures.md).
+
+A remote copy only counts as deleted when the other site says the post doesn't exist. After any other error, the next push updates the copy rather than creating a second one.
 
 ## Removing a post from a site group
 
@@ -105,7 +107,9 @@ For each `[gallery ids="…"]` shortcode in the content, the XML-RPC transport u
 
 Two sites can push to each other. To stop a post going back to the site it came from, each pushed post carries a unique ID in its `post_uniqueid` custom field. Before a post's first push to a site, the plugin checks whether that site already has a post with the same ID and type. If it does, the post came from there, and it isn't pushed back.
 
-- **XML-RPC:** the check pages through the other site's posts of that type, 100 at a time, for up to 100 pages. If the site has more posts than that, the check stops, logs a `loop_guard_incomplete` error and pushes anyway: a possible duplicate is easier to spot and fix than a post that silently never arrives. If the other site can't be asked at all, the post is pushed too. The [`syndication_xmlrpc_loop_guard_max_pages`](hooks.md#syndication_xmlrpc_loop_guard_max_pages) filter changes the limit.
+Over XML-RPC, writing and reading that field needs an account that can publish posts of that type, as [the site's account should be able to](setting-up-sites.md). A draft pushed by an account that can't is sent without its unique ID, and that account can't check for other posts' IDs.
+
+- **XML-RPC:** the check pages through the other site's posts of that type, 100 at a time, for up to 100 pages. If the site has more posts than that, the check stops, logs a `loop_guard_incomplete` error and pushes anyway: a possible duplicate is easier to spot and fix than a post that silently never arrives. If the other site can't be asked at all, the post is pushed too; if its reply can't be read, that's also logged as `loop_guard_incomplete`. The [`syndication_xmlrpc_loop_guard_max_pages`](hooks.md#syndication_xmlrpc_loop_guard_max_pages) filter changes the limit.
 
   A post that's recognised as coming from a site is checked again each time it's saved, which can mean up to 100 requests to that site per save.
 - **WordPress.com REST:** the check asks WordPress.com for a post with that custom field. The REST transport doesn't send custom fields, so this only recognises posts that reached WordPress.com some other way.

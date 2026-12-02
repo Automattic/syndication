@@ -23,6 +23,8 @@ class Syndication_Recording_Client implements Syndication_Client {
 	/**
 	 * Return values by method name. Unset methods use the defaults below.
 	 *
+	 * A closure is called with the site ID, and returns the value or throws.
+	 *
 	 * @var array
 	 */
 	public static $results = array();
@@ -78,7 +80,10 @@ class Syndication_Recording_Client implements Syndication_Client {
 	 */
 	private function record( $method, $args, $default ) {
 		self::$calls[] = array( $method, $this->site_id, $args );
-		return array_key_exists( $method, self::$results ) ? self::$results[ $method ] : $default;
+
+		$result = array_key_exists( $method, self::$results ) ? self::$results[ $method ] : $default;
+
+		return $result instanceof Closure ? $result( $this->site_id ) : $result;
 	}
 
 	/**

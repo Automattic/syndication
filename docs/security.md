@@ -54,6 +54,7 @@ Feed content is treated as untrusted:
 
 - Feed values can't be written to protected custom fields (keys starting with an underscore) or to the plugin's own `syn_` and `_syn_` fields.
 - A feed can't choose which existing post to overwrite: `ID` and `import_id` are removed from every pulled post, and an item only updates a post pulled from the same site.
+- Only the plugin writes the `syn_post_guid` and `syn_source_site_id` custom fields, which link a pulled post to its feed item. WordPress doesn't show or change them in the Custom Fields box or over XML-RPC, whatever the user's role, except for super admins on multisite. Code that calls `update_post_meta()` can still write them, and values already stored are kept.
 - Pulled posts can only be posts, pages or custom post types with an admin screen, not WordPress's internal types such as templates, global styles and reusable blocks. Other plugins' post types with an admin screen are allowed. The [`syndication_pull_post_types`](hooks.md#syndication_pull_post_types) filter changes the list.
 - XML feeds are parsed without network access, and feeds containing a `DOCTYPE` or entity declarations are refused.
 - Pulled posts are saved like any other post, so WordPress filters their HTML according to the user running the pull. A scheduled pull runs with no user, so the HTML is filtered as for a user without `unfiltered_html`.
@@ -65,15 +66,20 @@ Feed content is treated as untrusted:
 | XML-RPC pushes | `wp_safe_remote_post()` | Refused |
 | Featured images and gallery images, downloaded by the destination site | `wp_safe_remote_get()` | Refused |
 | WordPress.com API and authorization | `wp_remote_get()`, `wp_remote_post()` | Only `public-api.wordpress.com` is contacted, over HTTPS |
-| RSS and XML feeds | WordPress HTTP API | Allowed |
+| RSS and XML feeds | WordPress HTTP API | Allowed on the configured feed's own host, otherwise refused |
 
 To push to a site on a private network, or to let a destination fetch images from one, allow the host with WordPress's `http_request_host_is_external` filter, and any unusual port with `http_allowed_safe_ports`.
 
-Feeds on private addresses are allowed so that intranet feeds work. That means anyone who can add a feed site can make this site request internal addresses, which is another reason to keep the syndication capability to trusted users.
+A feed is fetched from wherever it's configured, including a private address, an unusual port or a URL with credentials, so that intranet feeds work. After that:
+
+- A redirect within the feed's own host is followed if it's to the configured port, or to port 80, 443 or 8080, and adds no credentials of its own.
+- A redirect to any other host, and a feed found on another host by RSS autodiscovery, is requested only if WordPress's `wp_http_validate_url()` allows it. That refuses private addresses, ports other than 80, 443 and 8080, and URLs with credentials. Allow a host or port with the same two filters.
+
+Anyone who can add a feed site can make this site request internal addresses, which is another reason to keep the syndication capability to trusted users.
 
 ## XML-RPC methods
 
-Syndication adds three XML-RPC methods to every site it's active on, so that sites pushing to it can send featured images and gallery images: `syndication.addThumbnail`, `syndication.deleteThumbnail` and `syndication.postGalleryImage`. Each needs a username and password. Adding a featured image needs `upload_files` and permission to edit the post, removing one needs permission to edit the post, and uploading a gallery image needs `upload_files`. A thumbnail stored under a custom field other than `_thumbnail_id`, such as one from the Multiple Post Thumbnails plugin, also needs permission to edit that custom field, so protected custom fields (names starting with an underscore) are refused unless registered with an `auth_callback` that allows them.
+Syndication adds three XML-RPC methods to every site it's active on, so that sites pushing to it can send featured images and gallery images: `syndication.addThumbnail`, `syndication.deleteThumbnail` and `syndication.postGalleryImage`. Each needs a username and password. Adding a featured image needs `upload_files` and permission to edit the post, removing one needs permission to edit the post, and uploading a gallery image needs `upload_files`. A thumbnail stored under a custom field other than `_thumbnail_id`, such as one from the Multiple Post Thumbnails plugin, also needs permission to edit that custom field, so protected custom fields (names starting with an underscore) are refused unless registered with an `auth_callback` that allows them, and so are the fields only the plugin writes. The check covers any field the post already has whose name differs only by case or accents, as the database treats those as the same.
 
 If nothing pushes to a site, you can remove them:
 

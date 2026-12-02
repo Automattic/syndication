@@ -53,9 +53,56 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		// TODO: on delete post, delete thumbnail.
 	}
 
+	/**
+	 * Make an XML-RPC request, treating a fault that isn't a struct as a failed call.
+	 *
+	 * @param mixed ...$args The method name, followed by its arguments.
+	 * @return bool True if the request succeeded, false otherwise.
+	 * @throws Error If anything but reading the fault fails.
+	 */
+	public function query( ...$args ) {
+		$this->message = false;
+
+		try {
+			return parent::query( ...$args );
+		} catch ( Error $e ) {
+			// IXR_Message reads the fault's code and message without checking its type.
+			if ( ! $this->message instanceof IXR_Message || 'fault' !== $this->message->messageType ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Core property name.
+				throw $e;
+			}
+
+			$this->unexpected_reply();
+			return false;
+		}
+	}
+
+	/**
+	 * Record that the last reply wasn't of the expected type.
+	 *
+	 * @return WP_Error The error, also available from getErrorCode() and getErrorMessage().
+	 */
+	private function unexpected_reply() {
+		// The code IXR_Client uses for a reply it can't parse.
+		$this->error = new IXR_Error( -32700, __( 'The remote site sent an unexpected reply.', 'push-syndication' ) );
+
+		return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
+	}
+
 	private function get_thumbnail_meta_keys( $post_id ) {
 		// Support for non-core images, like from the Multiple Post Thumbnail plugin.
 		return apply_filters( 'syn_xmlrpc_push_thumbnail_metas', array( '_thumbnail_id' ), $post_id );
+	}
+
+	/**
+	 * Get an image's alt text, which may have been stored as something other than a string.
+	 *
+	 * @param int|string $attachment_id Attachment ID.
+	 * @return string Alt text, or an empty string if it isn't a string.
+	 */
+	private function get_image_alt_text( $attachment_id ) {
+		$alt_text = get_post_meta( $attachment_id, '_wp_attachment_image_alt', true );
+
+		return is_string( $alt_text ) ? $alt_text : '';
 	}
 
 	public function post_push_send_thumbnail( $remote_post_id, $post_id ) {
@@ -101,7 +148,7 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			// pass thumbnail data and meta into the addThumnail to sync caption, description and alt-text.
 			// has to be this way since mw_newMediaObject doesn't allow to pass description and caption along.
 			$thumbnail_post_data = get_post( $thumbnail_id );
-			$thumbnail_alt_text  = get_post_meta( $thumbnail_id, '_wp_attachment_image_alt', true );
+			$thumbnail_alt_text  = $this->get_image_alt_text( $thumbnail_id );
 			
 			$result = $this->query(
 				'syndication.addThumbnail',
@@ -174,13 +221,24 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 		}
 
-		$remote_post_id = (int) $this->getResponse();
+		$remote_post_id = $this->getResponse();
 
-		if ( $this->send_thumbnail ) {
-			$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
+		if ( ! is_numeric( $remote_post_id ) || (int) $remote_post_id < 1 ) {
+			return $this->unexpected_reply();
 		}
 
-		do_action( 'syn_xmlrpc_push_new_post_success', $remote_post_id, $post_ID );
+		$remote_post_id = (int) $remote_post_id;
+
+		// The post exists now, so a failure here must not lose its ID.
+		try {
+			if ( $this->send_thumbnail ) {
+				$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
+			}
+
+			do_action( 'syn_xmlrpc_push_new_post_success', $remote_post_id, $post_ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Existing public hook and variables.
+		} catch ( Throwable $e ) {
+			Syndication_Logger::log_post_error( $this->site_ID, 'callback_error', Syndication_Logger::describe_throwable( $e ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+		}
 
 		return $remote_post_id;
 	}
@@ -200,12 +258,25 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		$remote_post = $this->get_remote_post( $remote_post_id );
 
 		if ( ! $remote_post ) {
+			if ( 404 !== $this->getErrorCode() ) {
+				return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
+			}
+
 			return new WP_Error( 'syn-remote-post-not-found', __( 'Remote post doesn\'t exist.', 'push-syndication' ) );
+		}
+
+		// Without the remote custom fields, the edit would add a second copy of each.
+		if ( ! isset( $remote_post['custom_fields'] ) || ! is_array( $remote_post['custom_fields'] ) ) {
+			return $this->unexpected_reply();
 		}
 
 		// Delete existing metadata to avoid duplicates.
 		$args['custom_fields'] = array();
 		foreach ( $remote_post['custom_fields'] as $custom_field ) {
+			if ( ! is_array( $custom_field ) || ! isset( $custom_field['id'], $custom_field['key'] ) ) {
+				return $this->unexpected_reply();
+			}
+
 			$args['custom_fields'][] = array( 
 				'id'              => $custom_field['id'],
 				'meta_key_lookup' => $custom_field['key'],
@@ -270,6 +341,10 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 		}
 
+		if ( true !== $this->getResponse() ) {
+			return $this->unexpected_reply();
+		}
+
 		if ( $this->send_thumbnail ) {
 			$this->post_push_send_thumbnail( $remote_post_id, $post_ID );
 		}
@@ -317,7 +392,7 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 					// do upload, get new ID back.
 					list( $thumbnail_url ) = wp_get_attachment_image_src( $id, 'full' );
 					$thumbnail_post_data   = get_post( $id );
-					$thumbnail_alt_text    = trim( get_post_meta( $id, '_wp_attachment_image_alt', true ) );
+					$thumbnail_alt_text    = trim( $this->get_image_alt_text( $id ) );
 
 					$result = $this->query(
 						'syndication.postGalleryImage',
@@ -332,7 +407,14 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 					if ( ! $result ) {
 						return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
 					}
-					$new_image_ids[ $key ][ $index ] = (int) $this->getResponse();
+
+					$new_image_id = $this->getResponse();
+
+					if ( ! is_numeric( $new_image_id ) || (int) $new_image_id < 1 ) {
+						return $this->unexpected_reply();
+					}
+
+					$new_image_ids[ $key ][ $index ] = (int) $new_image_id;
 				}
 			}
 		}
@@ -369,6 +451,10 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 
 		if ( ! $result ) {
 			return new WP_Error( $this->getErrorCode(), $this->getErrorMessage() );
+		}
+
+		if ( true !== $this->getResponse() ) {
+			return $this->unexpected_reply();
 		}
 
 		return true;
@@ -490,6 +576,12 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		return true;
 	}
 
+	/**
+	 * Get a post from the remote site.
+	 *
+	 * @param int $remote_post_id Remote post ID.
+	 * @return array|false The post, or false if the call failed or the reply isn't that post.
+	 */
 	public function get_remote_post( $remote_post_id ) {
 
 		$result = $this->query(
@@ -504,7 +596,14 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			return false;
 		}
 
-		return $this->getResponse();
+		$remote_post = $this->getResponse();
+
+		if ( ! is_array( $remote_post ) || ! isset( $remote_post['post_id'] ) || ! is_scalar( $remote_post['post_id'] ) || (int) $remote_post_id !== (int) $remote_post['post_id'] ) {
+			$this->unexpected_reply();
+			return false;
+		}
+
+		return $remote_post;
 	}
 
 	/**
@@ -568,6 +667,11 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 
 			$posts_list = $this->getResponse();
 
+			// A reply that isn't a list of posts is no answer, the same as a failed call.
+			if ( ! is_array( $posts_list ) ) {
+				break;
+			}
+
 			if ( empty( $posts_list ) ) {
 				return false;
 			}
@@ -575,18 +679,22 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 			$has_unseen_posts = false;
 
 			foreach ( $posts_list as $post ) {
+				if ( ! is_array( $post ) || ! isset( $post['post_id'] ) || ! is_scalar( $post['post_id'] ) ) {
+					break 2;
+				}
+
 				if ( isset( $seen_ids[ $post['post_id'] ] ) ) {
 					continue;
 				}
 				$seen_ids[ $post['post_id'] ] = true;
 				$has_unseen_posts             = true;
 
-				if ( empty( $post['custom_fields'] ) ) {
+				if ( empty( $post['custom_fields'] ) || ! is_array( $post['custom_fields'] ) ) {
 					continue;
 				}
 
 				foreach ( $post['custom_fields'] as $field ) {
-					if ( isset( $field['key'], $field['value'] ) &&
+					if ( is_array( $field ) && isset( $field['key'], $field['value'] ) &&
 						$meta_key === $field['key'] &&
 						$meta_value === $field['value']
 					) {
@@ -620,14 +728,17 @@ class Syndication_WP_XMLRPC_Client extends WP_HTTP_IXR_Client implements Syndica
 		return false;
 	}
 
+	/**
+	 * Check if a post exists on the remote site.
+	 *
+	 * @param int $remote_post_id Remote post ID.
+	 * @return bool False only if the remote site says the post doesn't exist.
+	 */
 	public function is_post_exists( $remote_post_id ) {
-		$remote_post = $this->get_remote_post( $remote_post_id );
-
-		if ( ! $remote_post || $remote_post_id != $remote_post['post_id'] ) {
-			return false;
-		}
-
-		return true;
+		// As for WordPress.com REST, only a 404 says the post is gone. The caller recreates
+		// a missing post and doesn't delete it, so treating any other failure as missing would
+		// duplicate the post or leave it behind; let the following edit or delete report the error.
+		return $this->get_remote_post( $remote_post_id ) || 404 !== $this->getErrorCode();
 	}
 
 	protected function convert_date_gmt( $date_gmt, $date ) {
@@ -745,17 +856,71 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 	 * and protected keys (starting with an underscore) refused unless registered
 	 * with an auth callback that allows them.
 	 *
+	 * Post meta is stored and deleted by whichever keys the database's collation
+	 * matches, so a stored key spelled with another case or accents is checked too.
+	 *
 	 * @param string $capability Meta capability: edit_post_meta or delete_post_meta.
 	 * @param int    $post_id    Post the thumbnail belongs to.
 	 * @param string $meta_key   Meta key that holds the thumbnail ID.
 	 * @return bool
 	 */
 	private static function can_write_thumbnail_meta( $capability, $post_id, $meta_key ) {
+		global $wpdb;
+
+		// The meta functions store a revision's fields on its post.
+		$parent_id = wp_is_post_revision( $post_id );
+		if ( $parent_id ) {
+			$post_id = $parent_id;
+		}
+
 		if ( '_thumbnail_id' === $meta_key ) {
 			return current_user_can( 'edit_post', $post_id );
 		}
 
-		return current_user_can( $capability, $post_id, $meta_key );
+		// Check the key as the meta functions store it.
+		$meta_key = wp_unslash( $meta_key );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Only the database knows which stored keys it matches.
+		$meta_keys   = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id = %d AND meta_key = %s", $post_id, $meta_key ) );
+		$meta_keys[] = $meta_key;
+
+		foreach ( $meta_keys as $key ) {
+			if ( ! current_user_can( $capability, $post_id, $key ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Get an argument that has to be a string.
+	 *
+	 * @param array $args  Arguments sent by the caller.
+	 * @param int   $index Position of the argument.
+	 * @return string The argument, or an empty string if it's missing or of another type.
+	 */
+	private static function get_string_arg( $args, $index ) {
+		return isset( $args[ $index ] ) && is_string( $args[ $index ] ) ? $args[ $index ] : '';
+	}
+
+	/**
+	 * Get the title, description and caption from the post data sent with an image.
+	 *
+	 * Anything that isn't a string is left out, so the image keeps the value it got on upload.
+	 * The values are unslashed, as core's XML-RPC methods slash what they're given.
+	 *
+	 * @param array $post_data Slashed post data sent with the image.
+	 * @return string[] Post fields to update on the attachment.
+	 */
+	private static function get_image_details( $post_data ) {
+		$fields = array(
+			'post_title'   => true,
+			'post_content' => true,
+			'post_excerpt' => true,
+		);
+
+		return wp_unslash( array_filter( array_intersect_key( $post_data, $fields ), 'is_string' ) );
 	}
 
 	public static function xmlrpc_add_thumbnail( $args ) {
@@ -763,14 +928,15 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$wp_xmlrpc_server->escape( $args );
 
+		// Older senders stop at the URL, and a sender with no post for the image sends an empty string for it.
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
 		$post_ID             = (int) $args[3];
-		$thumbnail_url       = esc_url_raw( $args[4] );
+		$thumbnail_url       = esc_url_raw( self::get_string_arg( $args, 4 ) );
 		$meta_key            = ! empty( $args[5] ) ? sanitize_text_field( $args[5] ) : '_thumbnail_id';
-		$thumbnail_post_data = $args[6];
-		$thumbnail_alt_text  = $args[7];
+		$thumbnail_post_data = isset( $args[6] ) && '' !== $args[6] ? $args[6] : array();
+		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 7 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
 		// an unauthenticated request can make this site fetch an arbitrary URL (SSRF).
@@ -786,8 +952,13 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			return new IXR_Error( 500, __( 'Please specify a valid post_ID.', 'push-syndication' ) );
 		}
 
-		if ( ! self::can_write_thumbnail_meta( 'edit_post_meta', $post_ID, $meta_key ) ) {
+		// A key that isn't a string comes out of sanitizing empty, and can't hold a thumbnail.
+		if ( '' === $meta_key || ! self::can_write_thumbnail_meta( 'edit_post_meta', $post_ID, $meta_key ) ) {
 			return new IXR_Error( 401, __( 'Sorry, you are not allowed to edit this post.', 'push-syndication' ) );
+		}
+
+		if ( ! is_array( $thumbnail_post_data ) ) {
+			return new IXR_Error( 400, __( 'Sorry, the image details provided were not valid.', 'push-syndication' ) );
 		}
 
 		$thumbnail_raw = wp_remote_retrieve_body( wp_safe_remote_get( $thumbnail_url ) );
@@ -800,8 +971,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			array(
 				'name'      => $thumbnail_filename,
 				'type'      => $thumbnail_type['type'],
@@ -834,14 +1005,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			$thumbnail_id,
-			array(
-				'post_title'   => $thumbnail_post_data['post_title'],
-				'post_content' => $thumbnail_post_data['post_content'],
-				'post_excerpt' => $thumbnail_post_data['post_excerpt'],
-			),
+			self::get_image_details( $thumbnail_post_data ),
 		);
 		// update caption and description of the image.
 		$result = $wp_xmlrpc_server->wp_editPost( $args );
@@ -850,7 +1017,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			// Failed to update attachment post details.
 		}
 		// update alt text of the image.
-		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', $thumbnail_alt_text );
+		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', wp_slash( $thumbnail_alt_text ) );
 
 		return $thumbnail_id;
 	}
@@ -899,12 +1066,13 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$wp_xmlrpc_server->escape( $args );
 
+		// Older senders stop at the URL, and a sender with no post for the image sends an empty string for it.
 		$blog_id             = (int) $args[0];
 		$username            = $args[1];
 		$password            = $args[2];
-		$thumbnail_url       = esc_url_raw( $args[3] );
-		$thumbnail_post_data = $args[4];
-		$thumbnail_alt_text  = $args[5];
+		$thumbnail_url       = esc_url_raw( self::get_string_arg( $args, 3 ) );
+		$thumbnail_post_data = isset( $args[4] ) && '' !== $args[4] ? $args[4] : array();
+		$thumbnail_alt_text  = sanitize_text_field( wp_unslash( self::get_string_arg( $args, 5 ) ) );
 
 		// Authenticate before doing anything with the caller-supplied URL, otherwise
 		// an unauthenticated request can make this site fetch an arbitrary URL (SSRF).
@@ -914,6 +1082,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		if ( ! current_user_can( 'upload_files' ) ) {
 			return new IXR_Error( 401, __( 'Sorry, you are not allowed to upload files.', 'push-syndication' ) );
+		}
+
+		if ( ! is_array( $thumbnail_post_data ) ) {
+			return new IXR_Error( 400, __( 'Sorry, the image details provided were not valid.', 'push-syndication' ) );
 		}
 
 		$thumbnail_raw = wp_remote_retrieve_body( wp_safe_remote_get( $thumbnail_url ) );
@@ -926,8 +1098,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			array(
 				'name'      => $thumbnail_filename,
 				'type'      => $thumbnail_type['type'],
@@ -949,14 +1121,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			$thumbnail_id,
-			array(
-				'post_title'   => $thumbnail_post_data['post_title'],
-				'post_content' => $thumbnail_post_data['post_content'],
-				'post_excerpt' => $thumbnail_post_data['post_excerpt'],
-			),
+			self::get_image_details( $thumbnail_post_data ),
 		);
 
 		// update caption and description of the image.
@@ -967,7 +1135,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			error_log( 'Syndication. xmlrpc_post_gallery_images Failed to update remote post attachments' );
 		}
 		// update alt text of the image.
-		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', $thumbnail_alt_text );
+		update_post_meta( $thumbnail_id, '_wp_attachment_image_alt', wp_slash( $thumbnail_alt_text ) );
 
 		return $thumbnail_id;
 	} //end of xmlrpc_post_gallery_images()

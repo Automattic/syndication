@@ -1162,7 +1162,13 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	 * @return string|WP_Error The content of the remote feed, or error if there's a problem.
 	 */
 	public function fetch_feed() {
-		$request = wp_remote_get( $this->feed_url );
+		$request = Syndication_Feed_Requests::run(
+			$this->feed_url,
+			function () {
+				return wp_remote_get( $this->feed_url );
+			}
+		);
+
 		if ( is_wp_error( $request ) ) {
 			return $request;
 		} elseif ( 200 != wp_remote_retrieve_response_code( $request ) ) {
