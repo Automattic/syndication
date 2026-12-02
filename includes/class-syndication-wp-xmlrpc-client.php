@@ -971,8 +971,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			array(
 				'name'      => $thumbnail_filename,
 				'type'      => $thumbnail_type['type'],
@@ -1005,8 +1005,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			$thumbnail_id,
 			self::get_image_details( $thumbnail_post_data ),
 		);
@@ -1098,8 +1098,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			array(
 				'name'      => $thumbnail_filename,
 				'type'      => $thumbnail_type['type'],
@@ -1121,8 +1121,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 		
 		$args = array(
 			$blog_id,
-			$username,
-			$password,
+			wp_unslash( $username ),
+			wp_unslash( $password ),
 			$thumbnail_id,
 			self::get_image_details( $thumbnail_post_data ),
 		);
