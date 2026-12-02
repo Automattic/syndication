@@ -365,6 +365,24 @@ class XmlrpcImageDetailsTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * The title, description and caption round-trip, including quotes and backslashes.
+	 *
+	 * @dataProvider data_methods
+	 *
+	 * @param string $method Method to call.
+	 */
+	public function test_string_details_round_trip( string $method ): void {
+		$text          = 'It\'s a "quoted" C:\\path\\new sign';
+		$attachment_id = $this->call( $method, array( array_fill_keys( array_keys( self::DETAILS ), $text ), '' ) );
+
+		$this->assertIsInt( $attachment_id );
+		$attachment = get_post( $attachment_id );
+		$this->assertSame( $text, $attachment->post_title );
+		$this->assertSame( $text, $attachment->post_content );
+		$this->assertSame( $text, $attachment->post_excerpt );
+	}
+
+	/**
 	 * Alt text round-trips, including quotes and backslashes.
 	 *
 	 * @dataProvider data_methods

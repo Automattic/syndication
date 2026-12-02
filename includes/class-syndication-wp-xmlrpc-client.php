@@ -908,8 +908,9 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 	 * Get the title, description and caption from the post data sent with an image.
 	 *
 	 * Anything that isn't a string is left out, so the image keeps the value it got on upload.
+	 * The values are unslashed, as core's XML-RPC methods slash what they're given.
 	 *
-	 * @param array $post_data Post data sent with the image.
+	 * @param array $post_data Slashed post data sent with the image.
 	 * @return string[] Post fields to update on the attachment.
 	 */
 	private static function get_image_details( $post_data ) {
@@ -919,7 +920,7 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 			'post_excerpt' => true,
 		);
 
-		return array_filter( array_intersect_key( $post_data, $fields ), 'is_string' );
+		return wp_unslash( array_filter( array_intersect_key( $post_data, $fields ), 'is_string' ) );
 	}
 
 	public static function xmlrpc_add_thumbnail( $args ) {
