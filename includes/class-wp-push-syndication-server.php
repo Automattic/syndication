@@ -163,6 +163,11 @@ class WP_Push_Syndication_Server {
 			)
 		);
 
+		// Only the plugin writes these: update_post_meta() doesn't consult the auth callback, but custom fields do.
+		foreach ( array( 'syn_post_guid', 'syn_source_site_id' ) as $meta_key ) {
+			register_post_meta( '', $meta_key, array( 'auth_callback' => '__return_false' ) );
+		}
+
 		$this->push_syndicate_default_settings = array(
 			'selected_pull_sitegroups' => array(),
 			'selected_post_types'      => array( 'post' ),
@@ -1900,11 +1905,12 @@ class WP_Push_Syndication_Server {
 		}
 
 		// Only posts pulled from this site: a feed must not overwrite another feed's posts by reusing their GUIDs.
+		// The casts match the field names exactly: the collation alone also matches other cases and accents.
 		// A direct query avoids the processing and filters of WP_Query.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Must see posts pulled earlier in the same run.
 		$post_id = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT guid.post_id FROM $wpdb->postmeta guid INNER JOIN $wpdb->postmeta source ON source.post_id = guid.post_id AND source.meta_key = 'syn_source_site_id' AND source.meta_value = %s WHERE guid.meta_key = 'syn_post_guid' AND guid.meta_value = %s LIMIT 1",
+				"SELECT guid.post_id FROM $wpdb->postmeta guid INNER JOIN $wpdb->postmeta source ON source.post_id = guid.post_id AND source.meta_key = 'syn_source_site_id' AND source.meta_value = %s WHERE guid.meta_key = 'syn_post_guid' AND guid.meta_value = %s AND CAST( guid.meta_key AS BINARY ) = 'syn_post_guid' AND CAST( source.meta_key AS BINARY ) = 'syn_source_site_id' LIMIT 1",
 				(string) $site->ID,
 				$guid
 			)
@@ -2021,7 +2027,8 @@ class WP_Push_Syndication_Server {
 
 		// Upgrade to 2.1.
 		if ( version_compare( $this->version, '2.0', '<=' ) ) {
-			$inserted_posts_by_site = $wpdb->get_col( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = 'syn_inserted_posts'" );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-off upgrade query.
+			$inserted_posts_by_site = $wpdb->get_col( "SELECT pm.post_id FROM $wpdb->postmeta pm INNER JOIN $wpdb->posts p ON p.ID = pm.post_id WHERE pm.meta_key = 'syn_inserted_posts' AND p.post_type = 'syn_site'" );
 			foreach ( $inserted_posts_by_site as $site_id ) {
 				$inserted_posts = get_post_meta( $site_id, 'syn_inserted_posts', true );
 

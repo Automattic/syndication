@@ -757,17 +757,41 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 	 * and protected keys (starting with an underscore) refused unless registered
 	 * with an auth callback that allows them.
 	 *
+	 * Post meta is stored and deleted by whichever keys the database's collation
+	 * matches, so a stored key spelled with another case or accents is checked too.
+	 *
 	 * @param string $capability Meta capability: edit_post_meta or delete_post_meta.
 	 * @param int    $post_id    Post the thumbnail belongs to.
 	 * @param string $meta_key   Meta key that holds the thumbnail ID.
 	 * @return bool
 	 */
 	private static function can_write_thumbnail_meta( $capability, $post_id, $meta_key ) {
+		global $wpdb;
+
+		// The meta functions store a revision's fields on its post.
+		$parent_id = wp_is_post_revision( $post_id );
+		if ( $parent_id ) {
+			$post_id = $parent_id;
+		}
+
 		if ( '_thumbnail_id' === $meta_key ) {
 			return current_user_can( 'edit_post', $post_id );
 		}
 
-		return current_user_can( $capability, $post_id, $meta_key );
+		// Check the key as the meta functions store it.
+		$meta_key = wp_unslash( $meta_key );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Only the database knows which stored keys it matches.
+		$meta_keys   = $wpdb->get_col( $wpdb->prepare( "SELECT meta_key FROM $wpdb->postmeta WHERE post_id = %d AND meta_key = %s", $post_id, $meta_key ) );
+		$meta_keys[] = $meta_key;
+
+		foreach ( $meta_keys as $key ) {
+			if ( ! current_user_can( $capability, $post_id, $key ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
