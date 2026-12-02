@@ -29,7 +29,7 @@ Pulled posts can only be posts, pages, or custom post types with an admin screen
 
 Pulled posts have no author unless the feed supplies one: on a scheduled pull there's no logged-in user to give them.
 
-Feeds are fetched with the WordPress HTTP API, so proxy settings and HTTP API filters apply. Requests identify themselves as `WordPress/Syndication Plugin`, which you can change with [`syn_pull_user_agent`](hooks.md#syn_pull_user_agent). Feeds on private network addresses are allowed.
+Feeds are fetched with the WordPress HTTP API, so proxy settings and HTTP API filters apply. Requests identify themselves as `WordPress/Syndication Plugin`, which you can change with [`syn_pull_user_agent`](hooks.md#syn_pull_user_agent). Feeds on private network addresses are allowed, but redirects and autodiscovered feeds can't lead to a different private host. See [Security and credentials](security.md#outbound-requests).
 
 When a pull fails, it's retried and, after repeated failures, the site can be disabled. See [Logs and failures](logs-and-failures.md).
 
