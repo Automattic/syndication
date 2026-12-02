@@ -413,4 +413,16 @@ class XmlrpcImageDetailsTest extends WPIntegrationTestCase {
 		$this->assertInstanceOf( \IXR_Error::class, $result );
 		$this->assertSame( 0, $this->count_attachments(), 'No attachment should be created.' );
 	}
+
+	/**
+	 * A meta key that isn't a string is refused before the image is fetched.
+	 */
+	public function test_non_string_meta_key_is_refused_before_fetching(): void {
+		$this->assert_refused_before_fetching(
+			$this->call_with_args(
+				'xmlrpc_add_thumbnail',
+				array( '1', self::USERNAME, self::PASSWORD, $this->post_id, self::IMAGE_URL, array( 'key' => 'value' ), self::DETAILS, 'Alt text' )
+			)
+		);
+	}
 }

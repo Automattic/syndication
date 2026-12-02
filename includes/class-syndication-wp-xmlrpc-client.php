@@ -755,7 +755,8 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 	 * The key comes from the caller, so any key other than the featured image's
 	 * gets the checks core applies to custom fields: permission to edit the post,
 	 * and protected keys (starting with an underscore) refused unless registered
-	 * with an auth callback that allows them.
+	 * with an auth callback that allows them. A key that isn't a string comes out of
+	 * sanitizing empty, and can't hold a thumbnail.
 	 *
 	 * @param string $capability Meta capability: edit_post_meta or delete_post_meta.
 	 * @param int    $post_id    Post the thumbnail belongs to.
@@ -763,6 +764,10 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 	 * @return bool
 	 */
 	private static function can_write_thumbnail_meta( $capability, $post_id, $meta_key ) {
+		if ( '' === $meta_key ) {
+			return false;
+		}
+
 		if ( '_thumbnail_id' === $meta_key ) {
 			return current_user_can( 'edit_post', $post_id );
 		}
