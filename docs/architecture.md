@@ -93,9 +93,10 @@ Nothing is removed when the plugin is deleted: there's no uninstall routine.
 | `syn_push_content` | Single, straight after a post with site groups is saved, or a minute later if a push is already running. | One array: `post_ID`, and the sites to push to and remove from as `WP_Post` objects. |
 | `syn_delete_content` | Single, straight after a post is trashed or deleted, when **Delete pushed posts** is ticked. | The post ID, and the remote copies to delete, by site. |
 | `syn_pull_content` | Repeating, one per site in the site groups pulled on a schedule, on the `syn_pull_time_interval` schedule (**Specify time interval in seconds**). Also single, for automatic retries. | The site's ID. Automatic retries, and jobs scheduled before 2.3.0, carry the whole site post instead; both work. |
+| `syndication_pull_site` | Single, for a **Pull now** request from the Sites list. | One array holding the site's ID. |
 | `syn_refresh_pull_jobs` | Single, a minute after a site or site group changes. | None. |
 
-Saving the settings, or `syn_refresh_pull_jobs` running, clears every `syn_pull_content` job and schedules one per site again.
+Saving the settings, or `syn_refresh_pull_jobs` running, clears every `syn_pull_content` job and schedules one per site again. A queued **Pull now** event is on `syndication_pull_site`, so it survives that.
 
 ## Upgrades
 
