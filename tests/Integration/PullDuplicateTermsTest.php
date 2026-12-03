@@ -53,6 +53,32 @@ if ( ! class_exists( 'Syndication_RawFeedRSS_Client', false ) ) {
 class PullDuplicateTermsTest extends WPIntegrationTestCase {
 
 	/**
+	 * Register the custom taxonomy the import tests pull into.
+	 */
+	public function set_up(): void {
+		parent::set_up();
+
+		register_taxonomy(
+			'genre',
+			'post',
+			array(
+				'public'       => true,
+				'hierarchical' => false,
+				'labels'       => array( 'singular_name' => 'Genre' ),
+			)
+		);
+	}
+
+	/**
+	 * Remove the test taxonomy.
+	 */
+	public function tear_down(): void {
+		unregister_taxonomy( 'genre' );
+
+		parent::tear_down();
+	}
+
+	/**
 	 * Create an enabled site for the given transport.
 	 *
 	 * @param string $transport_type The site's transport type.
@@ -105,6 +131,44 @@ class PullDuplicateTermsTest extends WPIntegrationTestCase {
 		$push_syndication_server->pull_content( array( $site ) );
 
 		$this->assertSame( 1, $this->count_categories( 'Shared RSS Category' ) );
+	}
+
+	/**
+	 * Two RSS items sharing a new term in a chosen taxonomy create it once.
+	 */
+	public function test_rss_items_sharing_a_new_custom_taxonomy_term_create_it_once(): void {
+		global $push_syndication_server;
+
+		RawFeedRssClient::$feed = '<?xml version="1.0"?><rss version="2.0"><channel><title>Feed</title>'
+			. '<item><guid>rss-genre-a</guid><title>A</title><pubDate>Mon, 15 Jan 2024 12:00:00 +0000</pubDate><category>Shared Genre</category></item>'
+			. '<item><guid>rss-genre-b</guid><title>B</title><pubDate>Mon, 15 Jan 2024 13:00:00 +0000</pubDate><category>Shared Genre</category></item>'
+			. '</channel></rss>';
+
+		$site = $this->make_site( 'RawFeedRSS' );
+		update_post_meta( $site->ID, 'syn_default_cat_status', 'yes' );
+		update_post_meta( $site->ID, 'syn_default_tax_import', 'genre' );
+
+		$push_syndication_server->pull_content( array( $site ) );
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'genre',
+				'name'       => 'Shared Genre',
+				'hide_empty' => false,
+			)
+		);
+		$this->assertCount( 1, $terms, 'The genre should be created once for the whole pull.' );
+
+		$posts = get_posts(
+			array(
+				'post_status' => 'any',
+				'numberposts' => -1,
+			)
+		);
+		$this->assertCount( 2, $posts );
+		foreach ( $posts as $post ) {
+			$this->assertSame( array( $terms[0]->term_id ), wp_get_object_terms( $post->ID, 'genre', array( 'fields' => 'ids' ) ) );
+		}
 	}
 
 	/**

@@ -50,6 +50,7 @@ Most hooks are prefixed `syn_`. Others use `push_syndication_`, `pull_syndicatio
 | [`syndication_pull_post_types`](#syndication_pull_post_types) | Filter | The post types pulled posts can be |
 | [`syn_pull_user_agent`](#syn_pull_user_agent) | Filter | The user agent for feed requests |
 | [`syn_rss_pull_filter_post`](#syn_rss_pull_filter_post) | Filter | An RSS item's post data |
+| [`syndication_rss_import_taxonomies`](#syndication_rss_import_taxonomies) | Filter | The taxonomies feed categories can be imported into |
 | [`syn_feed_url`](#syn_feed_url) | Filter | An XML feed's address |
 | **Failure handling** | | |
 | [`push_syndication_max_pull_attempts_upper_limit`](#push_syndication_max_pull_attempts_upper_limit) | Filter | The highest **Maximum pull attempts** allowed |
@@ -290,7 +291,7 @@ Filters the data sent to the WordPress.com API for an update. Keys as for `syn_r
 
 ## Pulling
 
-In the pull hooks, `$post` is the post array a feed item produced, ready for `wp_insert_post()`. As well as post fields, it has `post_guid` (the item's unique ID) and, from XML feeds, `postmeta` and `tax`.
+In the pull hooks, `$post` is the post array a feed item produced, ready for `wp_insert_post()`. As well as post fields, it has `post_guid` (the item's unique ID) and, when the feed supplies them, `postmeta` and `tax`. XML mappings set both; RSS category import sets `tax` when a feed category matches a custom taxonomy term.
 
 ### syn_pre_pull_posts
 
@@ -364,12 +365,20 @@ Filters the user agent sent when fetching RSS and XML feeds.
 
 ### syn_rss_pull_filter_post
 
-Filters the post data built from an RSS item. Return `false` to skip the item. Add `postmeta` (custom field name to value) or `tax` (taxonomy name to one term name, as a string) to save custom fields or a term with the post.
+Filters the post data built from an RSS item. Return `false` to skip the item. Add `postmeta` (custom field name to value) or `tax` (taxonomy name to one term name as a string, or an array of term IDs) to save custom fields or terms with the post.
 
 - `array $post`
 - `array $args` The arguments passed to the client's `get_posts()`; empty when the plugin pulls.
 - `SimplePie_Item $item`
 - `int $site_ID`
+
+### syndication_rss_import_taxonomies
+
+Filters the taxonomies a site's feed categories can be imported into, which are the options in the site's **Import categories as** setting. The default is every public taxonomy registered for a post type that can be pulled, except `post_format`.
+
+- `WP_Taxonomy[] $taxonomies` Keyed by taxonomy name.
+
+Since 2.4.0.
 
 ### syn_feed_url
 
