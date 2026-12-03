@@ -37,6 +37,13 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 	private $site;
 
 	/**
+	 * The server's transports before a test changed them.
+	 *
+	 * @var array
+	 */
+	private $original_transports;
+
+	/**
 	 * Create the site, and load the admin template functions the meta boxes use.
 	 */
 	public function set_up(): void {
@@ -44,17 +51,22 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 
 		require_once ABSPATH . 'wp-admin/includes/template.php';
 
-		$this->site      = self::factory()->post->create_and_get( array( 'post_type' => 'syn_site' ) );
-		$GLOBALS['post'] = $this->site;
+		$server = $GLOBALS['push_syndication_server'];
+		$server->admin_init();
+
+		$this->original_transports = $server->push_syndicate_transports;
+		$this->site                = self::factory()->post->create_and_get( array( 'post_type' => 'syn_site' ) );
+		$GLOBALS['post']           = $this->site;
 	}
 
 	/**
-	 * Undo the screen and scripts a test set up.
+	 * Undo the screen, scripts and transports a test set up.
 	 */
 	public function tear_down(): void {
 		unset( $GLOBALS['typenow'] );
 		wp_dequeue_script( 'wp-a11y' );
 		wp_dequeue_style( 'syn-edit-site' );
+		$GLOBALS['push_syndication_server']->push_syndicate_transports = $this->original_transports;
 
 		parent::tear_down();
 	}
@@ -409,6 +421,112 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 		// Meta box titles are h2s, so a heading inside the Site Settings box is an h3.
 		$this->assertSame( 0, $xpath->query( '//h1 | //h2' )->length );
 		$this->assertSame( 1, $xpath->query( '//h3[normalize-space()="XPath-to-Data Mapping"]' )->length );
+	}
+
+	/**
+	 * Settings sections only appear for the directions the registered transports support.
+	 *
+	 * @dataProvider data_transport_settings
+	 *
+	 * @param array $transports Registered transports.
+	 * @param array $visible    Section headings that should appear.
+	 */
+	public function test_settings_follow_the_registered_transports( array $transports, array $visible ): void {
+		unset( $_GET['code'], $_GET['state'] );
+
+		$GLOBALS['push_syndication_server']->push_syndicate_transports = $transports;
+
+		$xpath = $this->render(
+			function () {
+				$this->server()->display_syndicate_settings();
+			}
+		);
+
+		$headings = array(
+			'Site Groups',
+			'Pull Options',
+			'Post Types',
+			'Delete Pushed Posts',
+			'API Token Configuration',
+			'Authorization',
+		);
+
+		foreach ( $headings as $heading ) {
+			$expected = in_array( $heading, $visible, true ) ? 1 : 0;
+			$this->assertSame(
+				$expected,
+				$xpath->query( '//h2[normalize-space()="' . $heading . '"]' )->length,
+				sprintf( '"%s" visibility did not match the registered transports.', $heading )
+			);
+		}
+
+		$has_pull = in_array( 'Pull Options', $visible, true );
+		$this->assertSame( $has_pull ? 1 : 0, $xpath->query( '//input[@id="syn-pull-now"]' )->length, 'The Pull Now button did not match the pull sections.' );
+		$this->assertSame( $has_pull ? 1 : 0, $xpath->query( '//input[@id="push_syndication_max_pull_attempts"]' )->length, 'The maximum pull attempts field did not match the pull sections.' );
+
+		$this->assertSame( 1, $xpath->query( '//input[@id="submit"]' )->length, 'The screen has no save button.' );
+	}
+
+	/**
+	 * Registered transports and the settings sections they make available.
+	 *
+	 * @return array[]
+	 */
+	public static function data_transport_settings(): array {
+		return array(
+			'RSS only'     => array(
+				array(
+					'WP_RSS' => array(
+						'name'  => 'RSS',
+						'modes' => array( 'pull' ),
+					),
+				),
+				array( 'Site Groups', 'Pull Options' ),
+			),
+			'XML-RPC only' => array(
+				array(
+					'WP_XMLRPC' => array(
+						'name'  => 'WordPress XML-RPC',
+						'modes' => array( 'push' ),
+					),
+				),
+				array( 'Post Types', 'Delete Pushed Posts' ),
+			),
+			'REST only'    => array(
+				array(
+					'WP_REST' => array(
+						'name'  => 'WordPress.com REST',
+						'modes' => array( 'push' ),
+					),
+				),
+				array( 'Post Types', 'Delete Pushed Posts', 'API Token Configuration', 'Authorization' ),
+			),
+			'all'          => array(
+				array(
+					'WP_XMLRPC' => array(
+						'name'  => 'WordPress XML-RPC',
+						'modes' => array( 'push' ),
+					),
+					'WP_REST'   => array(
+						'name'  => 'WordPress.com REST',
+						'modes' => array( 'push' ),
+					),
+					'WP_RSS'    => array(
+						'name'  => 'RSS',
+						'modes' => array( 'pull' ),
+					),
+					'WP_XML'    => array(
+						'name'  => 'XML',
+						'modes' => array( 'pull' ),
+					),
+				),
+				array( 'Site Groups', 'Pull Options', 'Post Types', 'Delete Pushed Posts', 'API Token Configuration', 'Authorization' ),
+			),
+			'none'         => array(
+				array(),
+				array(),
+			),
+		);
 	}
 
 	/**
