@@ -82,6 +82,44 @@ class LoggerViewerTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * The global option log is shown alongside each site's log.
+	 *
+	 * @covers Syndication_Logger_List_Table::prepare_items
+	 * @covers Syndication_Logger_List_Table::get_columns
+	 */
+	public function test_option_log_entries_appear_in_the_table(): void {
+		delete_option( 'syn_log' );
+
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+		Syndication_Logger::log_post_error( $site_id, 'site_error', 'Site failure' );
+		Syndication_Logger::log_option_success(
+			'receive_new',
+			'https://source.example/?p=12,42',
+			42,
+			null,
+			array(
+				'direction' => 'receive',
+				'transport' => 'WP_XMLRPC',
+			)
+		);
+
+		$this->table->prepare_items();
+
+		$this->assertContains( 'Site failure', wp_list_pluck( $this->table->items, 'message' ) );
+
+		$option_entries = wp_list_filter( $this->table->items, array( 'status' => 'receive_new' ) );
+		$this->assertCount( 1, $option_entries );
+
+		$option_entry = reset( $option_entries );
+		$this->assertSame( 'https://source.example/?p=12,42', $option_entry['message'] );
+		$this->assertSame( 'receive', $option_entry['direction'] );
+		$this->assertSame( 'WP_XMLRPC', $option_entry['transport'] );
+
+		$this->assertArrayHasKey( 'direction', $this->table->get_columns() );
+		$this->assertArrayHasKey( 'transport', $this->table->get_columns() );
+	}
+
+	/**
 	 * Every month between the oldest and newest entry is offered, including short months.
 	 *
 	 * @covers Syndication_Logger_List_Table::_create_months_dropdown

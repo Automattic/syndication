@@ -65,6 +65,10 @@ Most hooks are prefixed `syn_`. Others use `push_syndication_`, `pull_syndicatio
 | [`syn_pre_debug_level`](#syn_pre_debug_level) | Filter | Whether information entries are kept |
 | [`syn_use_php_error_logging`](#syn_use_php_error_logging) | Filter | Whether entries go to the PHP error log |
 | [`syn_error_log_message_format`](#syn_error_log_message_format) | Filter | The PHP error log line |
+| [`syndication_log_entry`](#syndication_log_entry) | Filter | A log entry before it is stored |
+| [`syndication_log_entry_stored`](#syndication_log_entry_stored) | Action | A log entry was stored |
+| [`syndication_log_entry_limit`](#syndication_log_entry_limit) | Filter | How many entries are kept |
+| [`syndication_incoming_push`](#syndication_incoming_push) | Action | A post was received from another site |
 | [`syn_message_text`](#syn_message_text) | Filter | An admin notice's text |
 | [`syn_message_text_multiple`](#syn_message_text_multiple) | Filter | The text of a summary notice |
 | **Lifecycle** | | |
@@ -459,6 +463,48 @@ Filters the line written to the PHP error log.
 - `string $line` Default `SYN_{TYPE}:{object type},{object ID},{status},{message}`.
 - `string $type` `error`, `success` or `info`.
 - `array $entry` The log entry: `object_type`, `object_id`, `status`, `message` and more.
+
+### syndication_log_entry
+
+Filters a log entry before it is stored or written to the PHP error log. Use it to add fields or to redact a message. Returning anything other than an array drops the entry and returns a `WP_Error` to the caller.
+
+Besides `object_type`, `object_id`, `status`, `message` and `time`, an entry can carry:
+
+- `direction` `push`, `pull` or `receive`.
+- `transport` The site's transport type.
+- `local_id` The post ID on this site, or 0.
+- `remote_id` The post ID on the other site, or 0.
+- `source_url` The URL of the post on the site that published it.
+- `state` The site's recorded state before a push, such as `new` or `success`.
+- `error_code` The `WP_Error` code when the result was an error.
+
+- `array $log_entry`
+- `string $storage_type` `object` for a site's log, `option` for the global log.
+- `string $msg_type` `success`, `error` or `info`.
+
+### syndication_log_entry_stored
+
+Fires after a log entry has been written.
+
+- `array $log_entry` The stored entry.
+- `string $storage_type` `object` or `option`.
+- `string $msg_type` `success`, `error` or `info`.
+- `int $object_id` The object the entry belongs to: the site ID for a site's log, or the associated local post ID for the global log, which is 0 when none is known.
+
+### syndication_log_entry_limit
+
+Filters how many entries are kept for one site and for the global log. The oldest entries are dropped first.
+
+- `int $limit` Default 150.
+
+### syndication_incoming_push
+
+Fires after a post pushed by another syndication site has been created, updated or deleted on this site over XML-RPC. It fires only for requests carrying the `syn_source_url` custom field, or whose target post carries it, so ordinary XML-RPC traffic is not reported.
+
+- `string $event` `new`, `update` or `delete`.
+- `int $post_id` The local post ID, or 0 when a creation failed.
+- `string $source_url` The URL of the post on the sending site.
+- `mixed $result` The XML-RPC method's result: a post ID, `true`, or an `IXR_Error`.
 
 ### syn_message_text
 
