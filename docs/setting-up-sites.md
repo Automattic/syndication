@@ -6,11 +6,13 @@ Managing sites needs the capability set by the `syn_syndicate_cap` filter, which
 
 ## Add a site
 
-1. Go to **Sites → Add Site** and give the site a title. The title is only for you; it's shown in the sites list and in the logs.
-2. Under **Select a transport type**, choose how to connect. Changing the transport reloads the form with that transport's fields, so choose it first.
-3. Fill in the transport's fields, described below.
+1. Go to **Sites → Add Site** and choose a transport. Each transport is shown as a card; choosing one opens the form for that transport. If only one transport is available, it's selected for you.
+2. Give the site a title. The title is only for you; it's shown in the sites list and in the logs.
+3. Fill in the transport's fields, described below. To use a different transport, choose **Choose another transport** before saving.
 4. In the **Site Groups** box, tick the site groups the site belongs to. To create a site group, go to **Sites → Site Groups**.
 5. In the **Site Status** box, set the status to **Enabled**, then choose **Add Site**.
+
+The title, site groups and status appear once a transport is chosen, so the form never submits itself just to show a transport's fields. Choosing another transport before saving clears the fields you have entered, so settle on a transport before filling them in.
 
 When you save, the plugin tests the connection:
 
