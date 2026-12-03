@@ -45,8 +45,8 @@ Guides for site owners and developers live in the [`docs/` directory on GitHub](
    define( 'PUSH_SYNDICATE_KEY', 'a-long-random-string' );
    ~~~
 
-3. Go to **Sites → Site Groups** and create a site group.
-4. Go to **Sites → Add Site**, choose a transport, fill in its settings, tick the site group and set the status to **Enabled**. Saving tests the connection.
+3. Optionally, go to **Sites → Site Groups** and create a site group. New sites start in a **Default Site Group**, which is created for you.
+4. Go to **Sites → Add Site**, choose a transport, fill in its settings, choose the site group and set the status to **Enabled**. Saving tests the connection.
 
 To push posts:
 
