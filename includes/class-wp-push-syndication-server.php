@@ -23,6 +23,14 @@ class WP_Push_Syndication_Server {
 	 */
 	const MIN_PULL_TIME_INTERVAL = 300;
 
+	/**
+	 * Slug of the site group new sites start in.
+	 *
+	 * A site only takes part in scheduled pulls through a site group, so a new
+	 * site needs one before the user has had a chance to choose.
+	 */
+	const DEFAULT_SITEGROUP_SLUG = 'default-site-group';
+
 	public $push_syndicate_settings;
 	public $push_syndicate_default_settings;
 	public $push_syndicate_transports;
@@ -45,6 +53,7 @@ class WP_Push_Syndication_Server {
 		add_filter( 'option_page_capability_push_syndicate_settings', array( $this, 'settings_capability' ) );
 
 		// defining sites.
+		add_action( 'wp_insert_post', array( $this, 'assign_default_sitegroup' ), 10, 3 );
 		add_action( 'save_post', array( $this, 'save_site_settings' ) );
 
 		// loading necessary styles and scripts.
@@ -913,6 +922,72 @@ class WP_Push_Syndication_Server {
 		}
 
 		update_post_meta( $post_id, 'syn_site_enabled', $site_enabled );
+	}
+
+	/**
+	 * Assign the default site group to a site as it is created.
+	 *
+	 * Sites only take part in scheduled pulls through a site group, and the Add
+	 * Site screen creates an auto-draft before anything can be chosen. That
+	 * first save is the only one that gets the default, so groups the user
+	 * picks later, including removing all of them, are left alone.
+	 *
+	 * The group is created here rather than with the taxonomy's default_term
+	 * argument, because core also applies that on later saves, which would put
+	 * the group back on a site the user has taken it off.
+	 *
+	 * @param int     $post_id Post ID.
+	 * @param WP_Post $post    Post object.
+	 * @param bool    $update  Whether this is an existing post being updated.
+	 * @return void
+	 */
+	public function assign_default_sitegroup( $post_id, $post, $update ) {
+
+		if ( $update || 'syn_site' !== $post->post_type || 'auto-draft' !== $post->post_status ) {
+			return;
+		}
+
+		// The auto-draft is reused when the site is saved, so keep any group it already has.
+		$sitegroups = wp_get_object_terms( $post_id, 'syn_sitegroup', array( 'fields' => 'ids' ) );
+		if ( is_wp_error( $sitegroups ) || $sitegroups ) {
+			return;
+		}
+
+		$term = get_term_by( 'slug', self::DEFAULT_SITEGROUP_SLUG, 'syn_sitegroup' );
+
+		// Use a group already given the default name, rather than adding a second one.
+		if ( ! $term ) {
+			$term = get_term_by( 'name', __( 'Default Site Group', 'push-syndication' ), 'syn_sitegroup' );
+		}
+
+		if ( $term ) {
+			$term_id = (int) $term->term_id;
+		} else {
+			$created = wp_insert_term(
+				__( 'Default Site Group', 'push-syndication' ),
+				'syn_sitegroup',
+				array( 'slug' => self::DEFAULT_SITEGROUP_SLUG )
+			);
+
+			if ( is_wp_error( $created ) ) {
+				// Another Add Site request may have just made the group, and the error carries its ID.
+				$term_id = (int) $created->get_error_data();
+			} else {
+				$term_id = (int) $created['term_id'];
+			}
+
+			if ( ! $term_id ) {
+				return;
+			}
+
+			// A concurrent insert can take the slug and leave this one suffixed, so prefer the group that owns it.
+			$canonical = get_term_by( 'slug', self::DEFAULT_SITEGROUP_SLUG, 'syn_sitegroup' );
+			if ( $canonical ) {
+				$term_id = (int) $canonical->term_id;
+			}
+		}
+
+		wp_set_object_terms( $post_id, $term_id, 'syn_sitegroup' );
 	}
 
 	public function push_syndicate_admin_messages( $messages ) {
