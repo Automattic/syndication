@@ -745,10 +745,25 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			</div>
 		<?php endif; ?>
 
+		<?php
+		$rejected_settings = get_transient( 'syn_rejected_settings_' . $site->ID );
+		if ( is_array( $rejected_settings ) && $rejected_settings ) :
+			delete_transient( 'syn_rejected_settings_' . $site->ID );
+			?>
+			<div class="notice notice-error inline">
+				<p><?php esc_html_e( 'Check these settings:', 'push-syndication' ); ?></p>
+				<ul>
+					<?php foreach ( $rejected_settings as $rejected_setting ) : ?>
+						<li><?php echo esc_html( $rejected_setting ); ?></li>
+					<?php endforeach; ?>
+				</ul>
+			</div>
+		<?php endif; ?>
+
 		<p>
 			<?php
-			// translators: 1: Comma-separated list of required field names, 2: The is_permalink field name, 3: The string keyword used to wrap a static value.
-			echo wp_kses( sprintf( __( '<strong>PLEASE NOTE:</strong> %1$s are required. If you want a link to another site, %2$s is required. To include a static string, enclose the string as "%3$s(your_string_here)" &mdash; no quotes.', 'push-syndication' ), 'post_title, post_guid, guid', 'is_permalink', 'string' ), array( 'strong' => array() ) );
+			// translators: 1: The post title field name, 2: The unique ID field name, 3: The string keyword used to wrap a static value.
+			echo wp_kses( sprintf( __( '<strong>PLEASE NOTE:</strong> Every feed needs a mapping to %1$s. It also needs a unique ID, mapped either to %2$s or to the custom field named above. If you want a link to another site, is_permalink is required. To include a static string, enclose the string as "%3$s(your_string_here)", with no quotes.', 'push-syndication' ), 'post_title', 'post_guid', 'string' ), array( 'strong' => array() ) );
 			?>
 		</p>
 
@@ -898,17 +913,66 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	 */
 	public static function save_settings( $site_ID ) {
 		// TODO: adjust to save all settings required by XML feed.
-		// TODO: validate saved values (e.g. valid post_type? valid status?)
 		// TODO: actually check if saving was successful or not and return a proper bool.
 
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified in WP_Push_Syndication_Server::save_site_settings().
 		// phpcs:disable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- $site_ID is the parameter name set by Syndication_Client.
 		update_post_meta( $site_ID, 'syn_feed_url', isset( $_POST['feed_url'] ) ? esc_url_raw( wp_unslash( $_POST['feed_url'] ) ) : '' );
-		update_post_meta( $site_ID, 'syn_default_post_type', isset( $_POST['default_post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['default_post_type'] ) ) : '' );
-		update_post_meta( $site_ID, 'syn_default_post_status', isset( $_POST['default_post_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_post_status'] ) ) : '' );
-		update_post_meta( $site_ID, 'syn_default_comment_status', isset( $_POST['default_comment_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_comment_status'] ) ) : '' );
-		update_post_meta( $site_ID, 'syn_default_ping_status', isset( $_POST['default_ping_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_ping_status'] ) ) : '' );
-		update_post_meta( $site_ID, 'syn_id_field', isset( $_POST['id_field'] ) ? sanitize_text_field( wp_unslash( $_POST['id_field'] ) ) : '' );
+
+		// Values are checked before they replace a working setting, so a typo in a
+		// saved form doesn't break a feed that pulls correctly today.
+		$rejected_settings = array();
+
+		$default_post_type = isset( $_POST['default_post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['default_post_type'] ) ) : '';
+		self::update_validated_setting(
+			$site_ID,
+			'syn_default_post_type',
+			$default_post_type,
+			WP_Push_Syndication_Server::get_pull_post_types(),
+			__( 'Post type', 'push-syndication' ),
+			$rejected_settings
+		);
+
+		$default_post_status = isset( $_POST['default_post_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_post_status'] ) ) : '';
+		self::update_validated_setting(
+			$site_ID,
+			'syn_default_post_status',
+			$default_post_status,
+			array_keys( get_post_statuses() ),
+			__( 'Post status', 'push-syndication' ),
+			$rejected_settings
+		);
+
+		$default_comment_status = isset( $_POST['default_comment_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_comment_status'] ) ) : '';
+		self::update_validated_setting(
+			$site_ID,
+			'syn_default_comment_status',
+			$default_comment_status,
+			array( 'open', 'closed' ),
+			__( 'Comment status', 'push-syndication' ),
+			$rejected_settings
+		);
+
+		$default_ping_status = isset( $_POST['default_ping_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_ping_status'] ) ) : '';
+		self::update_validated_setting(
+			$site_ID,
+			'syn_default_ping_status',
+			$default_ping_status,
+			array( 'open', 'closed' ),
+			__( 'Ping status', 'push-syndication' ),
+			$rejected_settings
+		);
+
+		$id_field = isset( $_POST['id_field'] ) ? sanitize_text_field( wp_unslash( $_POST['id_field'] ) ) : '';
+		if ( '' !== $id_field && ! self::is_allowed_meta_key( $id_field ) ) {
+			$rejected_settings[] = sprintf(
+				/* translators: %s: Custom field name submitted as the unique post identifier. */
+				__( 'The unique post identifier "%s" is not a custom field pulled posts can use. The previous setting was kept.', 'push-syndication' ),
+				$id_field
+			);
+		} else {
+			update_post_meta( $site_ID, 'syn_id_field', $id_field );
+		}
 
 		// Fields that the config names but pulled data may not be written to.
 		$rejected_keys = array();
@@ -921,17 +985,50 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		update_post_meta( $site_ID, 'syn_enc_field', $enc_field );
 		update_post_meta( $site_ID, 'syn_enc_is_photo', isset( $_POST['enc_is_photo'] ) ? sanitize_text_field( wp_unslash( $_POST['enc_is_photo'] ) ) : null );
 
+		$namespace  = isset( $_POST['namespace'] ) ? sanitize_text_field( wp_unslash( $_POST['namespace'] ) ) : '';
+		$post_root  = isset( $_POST['post_root'] ) ? sanitize_text_field( wp_unslash( $_POST['post_root'] ) ) : '';
+		$enc_parent = isset( $_POST['enc_parent'] ) ? sanitize_text_field( wp_unslash( $_POST['enc_parent'] ) ) : '';
+
+		$saved_config = get_post_meta( $site_ID, 'syn_node_config', true );
+		$saved_config = is_array( $saved_config ) ? $saved_config : array();
+
+		if ( '' !== $post_root && ! self::is_valid_xpath( $post_root, $namespace, false ) ) {
+			$rejected_settings[] = sprintf(
+				/* translators: %s: XPath expression submitted as the post root. */
+				__( 'The XPath expression "%s" for the post root is not valid. The previous post root was kept.', 'push-syndication' ),
+				$post_root
+			);
+			$post_root = isset( $saved_config['post_root'] ) ? wp_slash( $saved_config['post_root'] ) : '';
+		}
+
+		if ( '' !== $enc_parent && ! self::is_valid_xpath( $enc_parent, $namespace, false ) ) {
+			$rejected_settings[] = sprintf(
+				/* translators: %s: XPath expression submitted as the enclosure parent. */
+				__( 'The XPath expression "%s" for the enclosure parent is not valid. The previous enclosure parent was kept.', 'push-syndication' ),
+				$enc_parent
+			);
+			$enc_parent = isset( $saved_config['enc_parent'] ) ? wp_slash( $saved_config['enc_parent'] ) : '';
+		}
+
 		// Each row is sanitized field by field below.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$node_changes = isset( $_POST['node'] ) && is_array( $_POST['node'] ) ? wp_unslash( $_POST['node'] ) : array();
-		$node_config  = array();
-		$custom_nodes = array();
+		$node_changes   = isset( $_POST['node'] ) && is_array( $_POST['node'] ) ? wp_unslash( $_POST['node'] ) : array();
+		$node_config    = array();
+		$custom_nodes   = array();
+		$invalid_xpaths = array();
 		if ( ! empty( $node_changes ) ) {
 			foreach ( $node_changes as $row ) {
 				$row_data = array();
 
 				// if no new has been added to the empty row at the end, ignore it.
 				if ( ! empty( $row['xpath'] ) ) {
+					$xpath = html_entity_decode( $row['xpath'] );
+
+					if ( ! self::is_valid_xpath( $xpath, $namespace ) ) {
+						$invalid_xpaths[ $xpath ] = true;
+						continue;
+					}
+
 					foreach ( array( 'is_item', 'is_meta', 'is_tax', 'is_photo' ) as $field ) {
 						$row_data[ $field ] = isset( $row[ $field ] ) && in_array(
 							$row[ $field ],
@@ -941,7 +1038,6 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 							) 
 						) ? 1 : 0;
 					}
-					$xpath = html_entity_decode( $row['xpath'] );
 
 					unset( $row['xpath'] );
 
@@ -966,15 +1062,71 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			}
 		}
 
-		$node_config['namespace']  = isset( $_POST['namespace'] ) ? sanitize_text_field( wp_unslash( $_POST['namespace'] ) ) : '';
-		$node_config['post_root']  = isset( $_POST['post_root'] ) ? sanitize_text_field( wp_unslash( $_POST['post_root'] ) ) : '';
-		$node_config['enc_parent'] = isset( $_POST['enc_parent'] ) ? sanitize_text_field( wp_unslash( $_POST['enc_parent'] ) ) : '';
+		foreach ( array_keys( $invalid_xpaths ) as $xpath ) {
+			$rejected_settings[] = sprintf(
+				/* translators: %s: XPath expression from the XPath-to-Data Mapping. */
+				__( 'The XPath expression "%s" is not valid, so that mapping was not saved.', 'push-syndication' ),
+				$xpath
+			);
+		}
+
+		// A pull skips items with no unique ID, and a post with no title isn't
+		// useful, so warn when the mappings would leave a pull with nothing to write.
+		$has_title     = false;
+		$has_unique_id = false;
+		$effective_id  = wp_unslash( (string) get_post_meta( $site_ID, 'syn_id_field', true ) );
+		foreach ( $custom_nodes as $storage_locations ) {
+			foreach ( $storage_locations as $storage_location ) {
+				// A photo row without Item maps an enclosure field, not a post field.
+				if ( ! $storage_location['is_item'] && $storage_location['is_photo'] ) {
+					continue;
+				}
+
+				if ( $storage_location['is_meta'] ) {
+					if ( '' !== $effective_id && $storage_location['field'] === $effective_id ) {
+						$has_unique_id = true;
+					}
+					continue;
+				}
+
+				if ( $storage_location['is_tax'] ) {
+					continue;
+				}
+
+				if ( 'post_title' === $storage_location['field'] ) {
+					$has_title = true;
+				}
+
+				if ( 'post_guid' === $storage_location['field'] ) {
+					$has_unique_id = true;
+				}
+			}
+		}
+
+		if ( ! $has_title ) {
+			$rejected_settings[] = __( 'post_title needs a mapping to a post field, otherwise pulled posts have no title.', 'push-syndication' );
+		}
+
+		if ( ! $has_unique_id ) {
+			$rejected_settings[] = __( 'The unique post identifier needs a mapping, either to the post_guid field or to the custom field named as the unique post identifier.', 'push-syndication' );
+		}
+
+		$node_config['namespace']  = $namespace;
+		$node_config['post_root']  = $post_root;
+		$node_config['enc_parent'] = $enc_parent;
 		$node_config['categories'] = isset( $_POST['categories'] ) && is_array( $_POST['categories'] ) ? array_map( 'intval', $_POST['categories'] ) : array();
 		$node_config['nodes']      = $custom_nodes;
 		update_post_meta( $site_ID, 'syn_node_config', $node_config );
 
 		if ( $rejected_keys ) {
 			set_transient( 'syn_rejected_meta_keys_' . $site_ID, $rejected_keys, 5 * MINUTE_IN_SECONDS );
+		}
+
+		if ( $rejected_settings ) {
+			set_transient( 'syn_rejected_settings_' . $site_ID, $rejected_settings, 5 * MINUTE_IN_SECONDS );
+		} else {
+			// A clean save fixes the previous one, so don't report it again later.
+			delete_transient( 'syn_rejected_settings_' . $site_ID );
 		}
 		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 		return true;
@@ -1088,6 +1240,86 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			&& ! preg_match( '/[^\x20-\x7E]/', $meta_key )
 			&& ! is_protected_meta( $meta_key, 'post' )
 			&& ! preg_match( '/^_?syn_/i', $meta_key );
+	}
+
+	/**
+	 * Save a setting when the submitted value is one the pull can use.
+	 *
+	 * A rejected value leaves the saved setting alone, so a typo doesn't undo a
+	 * working configuration. An empty value is allowed: a site with no saved
+	 * status or comment status keeps the behaviour it had before the setting existed.
+	 *
+	 * @param int      $site_id           The site ID.
+	 * @param string   $meta_key          The post meta key to update.
+	 * @param string   $value             The submitted, sanitized value.
+	 * @param string[] $allowed_values    Values the setting accepts.
+	 * @param string   $label             Translated setting name, for the notice.
+	 * @param string[] $rejected_settings Collected rejection messages, by reference.
+	 */
+	private static function update_validated_setting( $site_id, $meta_key, $value, $allowed_values, $label, &$rejected_settings ) {
+		if ( '' !== $value && ! in_array( $value, $allowed_values, true ) ) {
+			$rejected_settings[] = sprintf(
+				/* translators: 1: Setting name, 2: Submitted value. */
+				__( '%1$s "%2$s" is not valid. The previous setting was kept.', 'push-syndication' ),
+				$label,
+				$value
+			);
+			return;
+		}
+
+		update_post_meta( $site_id, $meta_key, $value );
+	}
+
+	/**
+	 * Check an XPath expression without a feed to evaluate it against.
+	 *
+	 * SimpleXMLElement::xpath() returns false for an expression it can't parse.
+	 * The expression is evaluated against an empty document, with the site's
+	 * namespace and any prefix the expression uses registered, so a prefix the
+	 * feed declares itself, such as media:, isn't reported as invalid.
+	 *
+	 * @param string $xpath                 The XPath expression.
+	 * @param string $xml_namespace         The site's XML namespace, if any.
+	 * @param bool   $allow_string_constant Whether a string(...) value is valid. Mapping rows read one
+	 *                                      literally; the post root and enclosure parent are evaluated
+	 *                                      as XPath.
+	 * @return bool True if the expression is valid.
+	 */
+	private static function is_valid_xpath( $xpath, $xml_namespace, $allow_string_constant = true ) {
+		// get_posts() reads string(...) values literally, so mapping rows aren't XPath.
+		if ( $allow_string_constant && 'string(' === substr( $xpath, 0, 7 ) ) {
+			return true;
+		}
+
+		// Evaluate the same string get_posts() will.
+		$xpath = stripslashes( $xpath );
+
+		$xml = simplexml_load_string( '<root/>' );
+
+		if ( false === $xml ) {
+			return false;
+		}
+
+		self::register_xpath_namespace( $xml, $xml_namespace );
+
+		// Strip explicit axes such as child::, so a name after one is read as a prefix.
+		$expression = preg_replace( '/(?<![:\w.-])([A-Za-z_][A-Za-z0-9._-]*)::/', '', $xpath );
+
+		// A prefix is an XML name followed by a single colon. Names may be Unicode.
+		if ( preg_match_all( '/(?<![:\p{L}\p{N}_.-])([\p{L}_][\p{L}\p{N}\p{M}._-]*):(?!:)/u', $expression, $matches ) ) {
+			foreach ( array_unique( $matches[1] ) as $prefix ) {
+				// A configured namespace already binds syn. With none configured, the
+				// feed may still declare the prefix itself, as it can for any other.
+				if ( self::XPATH_NAMESPACE_PREFIX === $prefix && ! empty( $xml_namespace ) ) {
+					continue;
+				}
+
+				$xml->registerXPathNamespace( $prefix, 'urn:syndication:' . $prefix );
+			}
+		}
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- An invalid expression is the case being checked for.
+		return false !== @$xml->xpath( $xpath );
 	}
 
 	/**
