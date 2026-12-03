@@ -206,3 +206,66 @@ add_filter( 'syndication_failure_auto_retry_interval', fn () => time() + 5 * MIN
 ```
 
 The interval filter takes a timestamp, not a number of seconds.
+
+## Add a notification channel
+
+Email and Slack are built in. To send notifications somewhere else, such as a logging service, implement `Syndication_Notification_Channel` and add it with the `syndication_notification_channels` filter:
+
+```php
+class My_Webhook_Channel implements Syndication_Notification_Channel {
+
+	public function get_id() {
+		return 'my_webhook';
+	}
+
+	public function get_label() {
+		return __( 'My webhook', 'my-plugin' );
+	}
+
+	public function is_configured( array $settings ) {
+		return ! empty( $settings['url'] );
+	}
+
+	public function send( Syndication_Notification_Event $event, array $settings ) {
+		$response = wp_safe_remote_post(
+			$settings['url'],
+			array(
+				'headers' => array( 'Content-Type' => 'application/json' ),
+				'body'    => wp_json_encode( $event->to_array() ),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return Syndication_Notification_Result::failure( $response->get_error_message() );
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code < 200 || $code >= 300 ) {
+			return Syndication_Notification_Result::failure( sprintf( 'HTTP %d', $code ) );
+		}
+
+		return Syndication_Notification_Result::success();
+	}
+
+	public function render_settings( array $settings ) {
+		printf(
+			'<input type="url" name="syndication_notifications[channels][my_webhook][url]" value="%s" />',
+			esc_attr( $settings['url'] ?? '' )
+		);
+	}
+
+	public function sanitize_settings( array $submitted, array $existing ) {
+		return array( 'url' => esc_url_raw( $submitted['url'] ?? '' ) );
+	}
+}
+
+add_filter(
+	'syndication_notification_channels',
+	function ( array $channels ): array {
+		$channels[] = new My_Webhook_Channel();
+		return $channels;
+	}
+);
+```
+
+The settings screen adds the enable checkbox and the event checkboxes. Values passed to `send()` are plain strings, and the error you return is logged against the site, so keep credentials out of it. If your channel stores a credential, encrypt it with `push_syndicate_encrypt()` and never print it back into the settings field. See [Notifications](notifications.md) for the event getters and the full contract.
