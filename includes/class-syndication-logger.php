@@ -338,23 +338,22 @@ class Syndication_Logger {
 	 * @param  array  $extra    Additional data.
 	 */
 	private function log_post( $msg_type, $post_id, $status, $message, $log_time, $extra ) {
-		$this->log( $storage_type = 'object', $msg_type, 'post', $post_id, $status, $message, $log_time, $extra );
+		$this->log( $msg_type, 'post', $post_id, $status, $message, $log_time, $extra );
 	}
 
 	/**
 	 * Log an entry to the database
 	 *
-	 * @param  string $storage_type Where the log entry will be stored. object / option.
-	 * @param  string $msg_type     Event type success/error/info.
-	 * @param  string $object_type  Type of object to attach log entry to. Currently only "post" is supported.
-	 * @param  int    $object_id    Object ID (post_id) to attach the log entry to.
-	 * @param  string $status       Status entry.
-	 * @param  string $message      Log message.
-	 * @param  string $log_time     Time of event.
-	 * @param  array  $extra        Additional data.
-	 * @return mixed                true or WP_Error
+	 * @param  string $msg_type    Event type success/error/info.
+	 * @param  string $object_type Type of object to attach log entry to. Currently only "post" is supported.
+	 * @param  int    $object_id   Object ID (post_id) to attach the log entry to.
+	 * @param  string $status      Status entry.
+	 * @param  string $message     Log message.
+	 * @param  string $log_time    Time of event.
+	 * @param  array  $extra       Additional data.
+	 * @return mixed               true or WP_Error
 	 */
-	private function log( $storage_type, $msg_type, $object_type, $object_id, $status, $message, $log_time, $extra ) {
+	private function log( $msg_type, $object_type, $object_id, $status, $message, $log_time, $extra ) {
 		// Don't log infos depending on debug level.
 		if ( 'info' === $msg_type && 'info' !== $this->get_debug_level() ) {
 			return;
@@ -397,63 +396,23 @@ class Syndication_Logger {
 			error_log( $this->format_log_message( $msg_type, $log_entry ) );
 		}
 
-		if ( 'object' == $storage_type ) {
-			// Storing the log alongside the object.
-
-			if ( 'post' == $object_type ) {
-				if ( ! is_int( $object_id ) ) {
-					return new WP_Error( 'logger_no_post_id', __( 'You need to provide a valid post_id or use log_option instead', 'push-syndication' ) );
-				}
-
-				$post = get_post( $object_id );
-				if ( ! $post ) {
-					return new WP_Error( 'logger_no_post', __( 'The post_id provided does not exist.', 'push-syndication' ) );
-				}
-
-				$log = self::get_log_meta( $post->ID, '_syn_log' );
-
-				// When no meta exists, get_post_meta() with $single=true returns ''.
-				// Initialize as empty array for first log entry.
-				if ( '' === $log ) {
-					$log = array();
-				}
-
-				if ( empty( $log ) ) {
-					$log[0] = $log_entry;
-				} else {
-					if ( count( $log ) >= $this->log_entry_limit ) {
-						// Slice the array to keep the log size in the limits.
-						$offset = count( $log ) - $this->log_entry_limit;
-						$log    = array_slice( $log, $offset + 1 );
-					}
-
-					$log[] = $log_entry;
-				}
-				// update_post_meta() unslashes its value, so slash it to keep backslashes in messages.
-				update_post_meta( $post->ID, '_syn_log', wp_slash( $log ) );
-
-				if ( 'success' == $msg_type ) {
-					update_post_meta( $post->ID, '_syn_log_errors', 0 );
-				} elseif ( 'error' == $msg_type ) {
-					// track failures since last success.
-					$errors = self::get_log_meta( $post->ID, '_syn_log_errors' );
-					$errors = (int) $errors + 1;
-					update_post_meta( $post->ID, '_syn_log_errors', $errors );
-					// track overall failures.
-					$errors = self::get_log_meta( $post->ID, '_syn_log_errors_overall' );
-					$errors = (int) $errors + 1;
-					update_post_meta( $post->ID, '_syn_log_errors_overall', $errors );
-				}
-
-				// @TODO log error counter.
-			// phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedElseif -- TODO: implement if needed.
-			} elseif ( 'term' === $object_type ) {
-				// Placeholder for future term object type support.
+		if ( 'post' == $object_type ) {
+			if ( ! is_int( $object_id ) ) {
+				return new WP_Error( 'logger_no_post_id', __( 'You need to provide a valid post ID to log to.', 'push-syndication' ) );
 			}
-		} elseif ( 'option' == $storage_type ) {
-			// Storing the log in an option value.
-			// Default to empty array when option doesn't exist.
-			$log = get_option( 'syn_log', array() );
+
+			$post = get_post( $object_id );
+			if ( ! $post ) {
+				return new WP_Error( 'logger_no_post', __( 'The post_id provided does not exist.', 'push-syndication' ) );
+			}
+
+			$log = self::get_log_meta( $post->ID, '_syn_log' );
+
+			// When no meta exists, get_post_meta() with $single=true returns ''.
+			// Initialize as empty array for first log entry.
+			if ( '' === $log ) {
+				$log = array();
+			}
 
 			if ( empty( $log ) ) {
 				$log[0] = $log_entry;
@@ -466,20 +425,26 @@ class Syndication_Logger {
 
 				$log[] = $log_entry;
 			}
-			update_option( 'syn_log', $log );
+			// update_post_meta() unslashes its value, so slash it to keep backslashes in messages.
+			update_post_meta( $post->ID, '_syn_log', wp_slash( $log ) );
 
 			if ( 'success' == $msg_type ) {
-				update_option( 'syn_log_errors', 0 );
+				update_post_meta( $post->ID, '_syn_log_errors', 0 );
 			} elseif ( 'error' == $msg_type ) {
 				// track failures since last success.
-				$errors = get_option( 'syn_log_errors' );
+				$errors = self::get_log_meta( $post->ID, '_syn_log_errors' );
 				$errors = (int) $errors + 1;
-				update_option( 'syn_log_errors', $errors );
+				update_post_meta( $post->ID, '_syn_log_errors', $errors );
 				// track overall failures.
-				$errors = get_option( 'syn_log_errors_overall' );
+				$errors = self::get_log_meta( $post->ID, '_syn_log_errors_overall' );
 				$errors = (int) $errors + 1;
-				update_option( 'syn_log_errors_overall', $errors );
+				update_post_meta( $post->ID, '_syn_log_errors_overall', $errors );
 			}
+
+			// @TODO log error counter.
+		// phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedElseif -- TODO: implement if needed.
+		} elseif ( 'term' === $object_type ) {
+			// Placeholder for future term object type support.
 		}
 		return true;
 	}
@@ -515,7 +480,7 @@ class Syndication_Logger {
 	 * @param  string $date_start   Date string for starting date filter.
 	 * @param  string $date_end     Date string for ending date filter.
 	 * @param  string $message      Text the message must contain, matched case-insensitively.
-	 * @param  string $storage_type Where the log entry will be stored. Object or option.
+	 * @param  string $storage_type Where the log entry is read from. Only 'object' is supported; kept for backward compatibility.
 	 * @return array                Array of matching log entries
 	 */
 	public static function get_messages( $log_id = null, $msg_type = null, $object_id = null, $object_type = 'post', $status = null, $date_start = null, $date_end = null, $message = null, $storage_type = 'object' ) {
