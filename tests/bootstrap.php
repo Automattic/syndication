@@ -51,9 +51,49 @@ if ( $is_unit ) {
 	}
 
 	// Load classes needed for unit tests (those without WordPress dependencies).
+	require_once dirname( __DIR__ ) . '/includes/push-syndicate-encryption.php';
 	require_once dirname( __DIR__ ) . '/includes/class-syndication-event-counter.php';
 	require_once dirname( __DIR__ ) . '/includes/class-syndication-site-auto-retry.php';
+	require_once dirname( __DIR__ ) . '/includes/class-syndication-notification-result.php';
+	require_once dirname( __DIR__ ) . '/includes/class-syndication-notification-event.php';
+	require_once dirname( __DIR__ ) . '/includes/interface-syndication-notification-channel.php';
+	require_once dirname( __DIR__ ) . '/includes/class-syndication-notification-channel-email.php';
+	require_once dirname( __DIR__ ) . '/includes/class-syndication-notification-channel-slack.php';
+	require_once dirname( __DIR__ ) . '/includes/class-syndication-notification-service.php';
 	require_once __DIR__ . '/Unit/TestCase.php';
+
+	// Stand in for the encryption object the real helper functions expect.
+	$GLOBALS['push_syndication_encryption'] = new class() {
+
+		/**
+		 * Pretends to encrypt a value.
+		 *
+		 * @param mixed $data Value to encrypt.
+		 *
+		 * @return string
+		 */
+		public function encrypt( $data ) {
+			return 'encrypted:' . $data;
+		}
+
+		/**
+		 * Reads the value back, failing on input that is not encrypted.
+		 *
+		 * @param string $data        Value to decrypt.
+		 * @param bool   $associative Unused.
+		 *
+		 * @return string|false
+		 */
+		public function decrypt( $data, $associative = true ) {
+			$prefix = 'encrypted:';
+
+			if ( 0 !== strpos( (string) $data, $prefix ) ) {
+				return false;
+			}
+
+			return substr( $data, strlen( $prefix ) );
+		}
+	};
 
 	return;
 }

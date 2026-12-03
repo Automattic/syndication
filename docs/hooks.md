@@ -436,6 +436,28 @@ Fires after a site is disabled because it reached **Maximum pull attempts**.
 - `int $site_ID`
 - `int $count`
 
+## Notifications
+
+### syndication_notification_channels
+
+Filters the channels that receive notifications for pushed and pulled posts.
+
+Each channel must implement `Syndication_Notification_Channel`. After the filter runs, channels are keyed by `get_id()`, so two channels with the same ID overwrite each other; entries that are not a channel are ignored. The settings screen adds the enable checkbox and event checkboxes for each channel.
+
+- `Syndication_Notification_Channel[] $channels` Default: the built in email and Slack channels.
+
+```php
+add_filter(
+	'syndication_notification_channels',
+	function ( array $channels ): array {
+		$channels[] = new My_Custom_Channel();
+		return $channels;
+	}
+);
+```
+
+See [Notifications](notifications.md) for the channel contract and [Customizing Syndication](customizing.md#add-a-notification-channel) for a full example.
+
 ## Logging and notices
 
 ### syn_pre_debug_level
