@@ -68,7 +68,7 @@ A pushed post's state on each site is one of:
 
 | Option | Holds |
 | --- | --- |
-| `push_syndicate_settings` | The settings screen: pull site groups, push post types, delete pushed posts, pull interval, update pulled posts, WordPress.com client ID, and the encrypted client secret. |
+| `push_syndicate_settings` | The settings screen: pull site groups, push post types (public ones, plus non-public ones when enabled), delete pushed posts, pull interval, update pulled posts, WordPress.com client ID, and the encrypted client secret. |
 | `push_syndication_max_pull_attempts` | **Maximum pull attempts**. |
 | `syn_version` | The version the data was last upgraded to. |
 | `syn_delete_error_sites` | Remote copies whose deletion failed, by site. Recorded but not shown anywhere. |
