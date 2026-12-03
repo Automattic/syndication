@@ -29,6 +29,13 @@ class WP_Push_Syndication_Server {
 
 	private $version;
 
+	/**
+	 * Whether admin_init() has built the transport registry.
+	 *
+	 * @var bool
+	 */
+	private $transports_initialized = false;
+
 	public function __construct() {
 
 		// initialization.
@@ -281,6 +288,7 @@ class WP_Push_Syndication_Server {
 			}
 		}
 		$this->push_syndicate_transports = apply_filters( 'syn_transports', $this->push_syndicate_transports );
+		$this->transports_initialized    = true;
 
 		// register settings.
 		register_setting( 'push_syndicate_settings', 'push_syndicate_settings', array( $this, 'push_syndicate_settings_validate' ) );
@@ -316,19 +324,45 @@ class WP_Push_Syndication_Server {
 
 		$raw_settings = (array) $raw_settings;
 
-		$settings                             = array();
-		$settings['client_id']                = sanitize_text_field( $raw_settings['client_id'] ?? '' );
-		$settings['selected_post_types']      = $this->validate_selection( $raw_settings['selected_post_types'] ?? array(), get_post_types() );
-		$settings['delete_pushed_posts']      = isset( $raw_settings['delete_pushed_posts'] ) && 'on' === $raw_settings['delete_pushed_posts'] ? 'on' : 'off';
-		$settings['selected_pull_sitegroups'] = $this->validate_selection( $raw_settings['selected_pull_sitegroups'] ?? array(), $this->get_sitegroup_slugs() );
-		$settings['pull_time_interval']       = ! empty( $raw_settings['pull_time_interval'] ) ? max( self::MIN_PULL_TIME_INTERVAL, absint( $raw_settings['pull_time_interval'] ) ) : 3600;
-		$settings['update_pulled_posts']      = isset( $raw_settings['update_pulled_posts'] ) && 'on' === $raw_settings['update_pulled_posts'] ? 'on' : 'off';
+		$pull_active = $this->has_transport_for_mode( 'pull' );
+		$push_active = $this->has_transport_for_mode( 'push' );
+		$rest_active = $this->is_transport_registered( 'WP_REST' );
 
-		// The client secret field is write-only: a blank submission keeps the stored secret.
-		$submitted_secret          = sanitize_text_field( $raw_settings['client_secret'] ?? '' );
-		$settings['client_secret'] = '' !== $submitted_secret
-			? push_syndicate_encrypt( $submitted_secret )
-			: ( $this->push_syndicate_settings['client_secret'] ?? '' );
+		$settings = array();
+
+		if ( $push_active ) {
+			$settings['selected_post_types'] = $this->validate_selection( $raw_settings['selected_post_types'] ?? array(), get_post_types() );
+			$settings['delete_pushed_posts'] = isset( $raw_settings['delete_pushed_posts'] ) && 'on' === $raw_settings['delete_pushed_posts'] ? 'on' : 'off';
+		} else {
+			// The push fields are not on the screen, so keep what is stored.
+			$settings['selected_post_types'] = $this->push_syndicate_settings['selected_post_types'] ?? array();
+			$settings['delete_pushed_posts'] = $this->push_syndicate_settings['delete_pushed_posts'] ?? 'off';
+		}
+
+		if ( $pull_active ) {
+			$settings['selected_pull_sitegroups'] = $this->validate_selection( $raw_settings['selected_pull_sitegroups'] ?? array(), $this->get_sitegroup_slugs() );
+			$settings['pull_time_interval']       = ! empty( $raw_settings['pull_time_interval'] ) ? max( self::MIN_PULL_TIME_INTERVAL, absint( $raw_settings['pull_time_interval'] ) ) : 3600;
+			$settings['update_pulled_posts']      = isset( $raw_settings['update_pulled_posts'] ) && 'on' === $raw_settings['update_pulled_posts'] ? 'on' : 'off';
+		} else {
+			// The pull fields are not on the screen, so keep what is stored.
+			$settings['selected_pull_sitegroups'] = $this->push_syndicate_settings['selected_pull_sitegroups'] ?? array();
+			$settings['pull_time_interval']       = $this->push_syndicate_settings['pull_time_interval'] ?? 3600;
+			$settings['update_pulled_posts']      = $this->push_syndicate_settings['update_pulled_posts'] ?? 'off';
+		}
+
+		if ( $rest_active ) {
+			$settings['client_id'] = sanitize_text_field( $raw_settings['client_id'] ?? '' );
+
+			// The client secret field is write-only: a blank submission keeps the stored secret.
+			$submitted_secret          = sanitize_text_field( $raw_settings['client_secret'] ?? '' );
+			$settings['client_secret'] = '' !== $submitted_secret
+				? push_syndicate_encrypt( $submitted_secret )
+				: ( $this->push_syndicate_settings['client_secret'] ?? '' );
+		} else {
+			// The WordPress.com fields are not on the screen, so keep what is stored.
+			$settings['client_id']     = $this->push_syndicate_settings['client_id'] ?? '';
+			$settings['client_secret'] = $this->push_syndicate_settings['client_secret'] ?? '';
+		}
 
 		$this->pre_schedule_pull_content( $settings['selected_pull_sitegroups'] );
 
@@ -386,6 +420,45 @@ class WP_Push_Syndication_Server {
 		return is_string( $decrypted ) ? $decrypted : $stored;
 	}
 
+	/**
+	 * Whether any registered transport supports a direction.
+	 *
+	 * Until admin_init() builds the registry, the settings screen keeps its
+	 * previous behaviour and treats every direction as available.
+	 *
+	 * @param string $mode Transport mode, either 'push' or 'pull'.
+	 *
+	 * @return bool
+	 */
+	private function has_transport_for_mode( $mode ) {
+		if ( ! $this->transports_initialized ) {
+			return true;
+		}
+
+		foreach ( (array) $this->push_syndicate_transports as $transport ) {
+			if ( isset( $transport['modes'] ) && in_array( $mode, (array) $transport['modes'], true ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a transport is registered.
+	 *
+	 * @param string $transport_id Transport ID, such as WP_REST.
+	 *
+	 * @return bool
+	 */
+	private function is_transport_registered( $transport_id ) {
+		if ( ! $this->transports_initialized ) {
+			return true;
+		}
+
+		return isset( $this->push_syndicate_transports[ $transport_id ] );
+	}
+
 	public function register_syndicate_settings() {
 		add_submenu_page( 'options-general.php', esc_html__( 'Push Syndication Settings', 'push-syndication' ), esc_html__( 'Push Syndication', 'push-syndication' ), apply_filters( 'syn_syndicate_cap', 'manage_options' ), 'push-syndicate-settings', array( $this, 'display_syndicate_settings' ) );
 	}
@@ -403,23 +476,33 @@ class WP_Push_Syndication_Server {
 
 	public function display_syndicate_settings() {
 
-		add_settings_section( 'push_syndicate_pull_sitegroups', esc_html__( 'Site Groups', 'push-syndication' ), array( $this, 'display_pull_sitegroups_description' ), 'push_syndicate_pull_sitegroups' );
-		add_settings_field( 'pull_sitegroups_selection', esc_html__( 'Select site groups', 'push-syndication' ), array( $this, 'display_pull_sitegroups_selection' ), 'push_syndicate_pull_sitegroups', 'push_syndicate_pull_sitegroups' );
+		$pull_active = $this->has_transport_for_mode( 'pull' );
+		$push_active = $this->has_transport_for_mode( 'push' );
+		$rest_active = $this->is_transport_registered( 'WP_REST' );
 
-		add_settings_section( 'push_syndicate_pull_options', esc_html__( 'Pull Options', 'push-syndication' ), array( $this, 'display_pull_options_description' ), 'push_syndicate_pull_options' );
-		add_settings_field( 'pull_time_interval', esc_html__( 'Specify time interval in seconds', 'push-syndication' ), array( $this, 'display_time_interval_selection' ), 'push_syndicate_pull_options', 'push_syndicate_pull_options', array( 'label_for' => 'pull_time_interval' ) );
-		add_settings_field( 'max_pull_attempts', esc_html__( 'Maximum pull attempts', 'push-syndication' ), array( $this, 'display_max_pull_attempts' ), 'push_syndicate_pull_options', 'push_syndicate_pull_options', array( 'label_for' => 'push_syndication_max_pull_attempts' ) );
-		add_settings_field( 'update_pulled_posts', esc_html__( 'Update pulled posts', 'push-syndication' ), array( $this, 'display_update_pulled_posts_selection' ), 'push_syndicate_pull_options', 'push_syndicate_pull_options', array( 'label_for' => 'update_pulled_posts' ) );
+		if ( $pull_active ) {
+			add_settings_section( 'push_syndicate_pull_sitegroups', esc_html__( 'Site Groups', 'push-syndication' ), array( $this, 'display_pull_sitegroups_description' ), 'push_syndicate_pull_sitegroups' );
+			add_settings_field( 'pull_sitegroups_selection', esc_html__( 'Select site groups', 'push-syndication' ), array( $this, 'display_pull_sitegroups_selection' ), 'push_syndicate_pull_sitegroups', 'push_syndicate_pull_sitegroups' );
 
-		add_settings_section( 'push_syndicate_post_types', esc_html__( 'Post Types', 'push-syndication' ), array( $this, 'display_push_post_types_description' ), 'push_syndicate_post_types' );
-		add_settings_field( 'post_type_selection', esc_html__( 'Select post types', 'push-syndication' ), array( $this, 'display_post_types_selection' ), 'push_syndicate_post_types', 'push_syndicate_post_types' );
+			add_settings_section( 'push_syndicate_pull_options', esc_html__( 'Pull Options', 'push-syndication' ), array( $this, 'display_pull_options_description' ), 'push_syndicate_pull_options' );
+			add_settings_field( 'pull_time_interval', esc_html__( 'Specify time interval in seconds', 'push-syndication' ), array( $this, 'display_time_interval_selection' ), 'push_syndicate_pull_options', 'push_syndicate_pull_options', array( 'label_for' => 'pull_time_interval' ) );
+			add_settings_field( 'max_pull_attempts', esc_html__( 'Maximum pull attempts', 'push-syndication' ), array( $this, 'display_max_pull_attempts' ), 'push_syndicate_pull_options', 'push_syndicate_pull_options', array( 'label_for' => 'push_syndication_max_pull_attempts' ) );
+			add_settings_field( 'update_pulled_posts', esc_html__( 'Update pulled posts', 'push-syndication' ), array( $this, 'display_update_pulled_posts_selection' ), 'push_syndicate_pull_options', 'push_syndicate_pull_options', array( 'label_for' => 'update_pulled_posts' ) );
+		}
 
-		add_settings_section( 'delete_pushed_posts', esc_html__( 'Delete Pushed Posts', 'push-syndication' ), array( $this, 'display_delete_pushed_posts_description' ), 'delete_pushed_posts' );
-		add_settings_field( 'delete_post_check', esc_html__( 'Delete pushed posts', 'push-syndication' ), array( $this, 'display_delete_pushed_posts_selection' ), 'delete_pushed_posts', 'delete_pushed_posts', array( 'label_for' => 'delete_pushed_posts' ) );
+		if ( $push_active ) {
+			add_settings_section( 'push_syndicate_post_types', esc_html__( 'Post Types', 'push-syndication' ), array( $this, 'display_push_post_types_description' ), 'push_syndicate_post_types' );
+			add_settings_field( 'post_type_selection', esc_html__( 'Select post types', 'push-syndication' ), array( $this, 'display_post_types_selection' ), 'push_syndicate_post_types', 'push_syndicate_post_types' );
 
-		add_settings_section( 'api_token', esc_html__( 'API Token Configuration', 'push-syndication' ), array( $this, 'display_apitoken_description' ), 'api_token' );
-		add_settings_field( 'client_id', esc_html__( 'Enter your client ID', 'push-syndication' ), array( $this, 'display_client_id' ), 'api_token', 'api_token', array( 'label_for' => 'client_id' ) );
-		add_settings_field( 'client_secret', esc_html__( 'Enter your client secret', 'push-syndication' ), array( $this, 'display_client_secret' ), 'api_token', 'api_token', array( 'label_for' => 'client_secret' ) );
+			add_settings_section( 'delete_pushed_posts', esc_html__( 'Delete Pushed Posts', 'push-syndication' ), array( $this, 'display_delete_pushed_posts_description' ), 'delete_pushed_posts' );
+			add_settings_field( 'delete_post_check', esc_html__( 'Delete pushed posts', 'push-syndication' ), array( $this, 'display_delete_pushed_posts_selection' ), 'delete_pushed_posts', 'delete_pushed_posts', array( 'label_for' => 'delete_pushed_posts' ) );
+		}
+
+		if ( $rest_active ) {
+			add_settings_section( 'api_token', esc_html__( 'API Token Configuration', 'push-syndication' ), array( $this, 'display_apitoken_description' ), 'api_token' );
+			add_settings_field( 'client_id', esc_html__( 'Enter your client ID', 'push-syndication' ), array( $this, 'display_client_id' ), 'api_token', 'api_token', array( 'label_for' => 'client_id' ) );
+			add_settings_field( 'client_secret', esc_html__( 'Enter your client secret', 'push-syndication' ), array( $this, 'display_client_secret' ), 'api_token', 'api_token', array( 'label_for' => 'client_secret' ) );
+		}
 
 		?>
 
@@ -431,23 +514,31 @@ class WP_Push_Syndication_Server {
 
 				<?php settings_fields( 'push_syndicate_settings' ); ?>
 
-				<?php do_settings_sections( 'push_syndicate_pull_sitegroups' ); ?>
+				<?php if ( $pull_active ) : ?>
+					<?php do_settings_sections( 'push_syndicate_pull_sitegroups' ); ?>
 
-				<?php do_settings_sections( 'push_syndicate_pull_options' ); ?>
+					<?php do_settings_sections( 'push_syndicate_pull_options' ); ?>
 
-				<?php submit_button( __( 'Pull Now', 'push-syndication' ), 'primary', 'submit', true, array( 'id' => 'syn-pull-now' ) ); ?>
+					<?php submit_button( __( 'Pull Now', 'push-syndication' ), 'primary', 'submit', true, array( 'id' => 'syn-pull-now' ) ); ?>
+				<?php endif; ?>
 
-				<?php do_settings_sections( 'push_syndicate_post_types' ); ?>
+				<?php if ( $push_active ) : ?>
+					<?php do_settings_sections( 'push_syndicate_post_types' ); ?>
 
-				<?php do_settings_sections( 'delete_pushed_posts' ); ?>
+					<?php do_settings_sections( 'delete_pushed_posts' ); ?>
+				<?php endif; ?>
 
-				<?php do_settings_sections( 'api_token' ); ?>
+				<?php if ( $rest_active ) : ?>
+					<?php do_settings_sections( 'api_token' ); ?>
+				<?php endif; ?>
 
 				<?php submit_button(); ?>
 
 			</form>
 
-			<?php $this->get_api_token(); ?>
+			<?php if ( $rest_active ) : ?>
+				<?php $this->get_api_token(); ?>
+			<?php endif; ?>
 
 		</div>
 
@@ -523,6 +614,11 @@ class WP_Push_Syndication_Server {
 	 * @return int Validated value.
 	 */
 	public function validate_max_pull_attempts( $val ) {
+		// The field is not on the screen without a pull transport, so a missing value keeps the stored one.
+		if ( null === $val && ! $this->has_transport_for_mode( 'pull' ) ) {
+			return (int) get_option( 'push_syndication_max_pull_attempts', 0 );
+		}
+
 		/**
 		 * Filter the maximum value that can be used for the
 		 * push_syndication_max_pull_attempts option. This only takes effect when the

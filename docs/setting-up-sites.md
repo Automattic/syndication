@@ -30,6 +30,8 @@ Only enabled sites are pushed to or pulled from. The **Sites** list shows each s
 
 What each push transport sends is described in [Pushing posts](pushing.md#what-gets-sent), and how each pull transport turns feed items into posts in [Pulling feeds](pulling.md).
 
+The Settings screen only shows the options for the directions the available transports support. With only pull transports such as RSS, the push settings and the WordPress.com fields are hidden; with only push transports, the pull settings are hidden. A value you saved earlier is kept if its transport is no longer available, so it applies again if you add the transport back.
+
 ### WordPress XML-RPC
 
 Pushes posts to another WordPress site through its XML-RPC endpoint.
@@ -55,7 +57,7 @@ Pushes posts to a WordPress.com site through the WordPress.com REST API (v1).
 
 To get a token and blog ID:
 
-1. Create an application at [developer.wordpress.com/apps/new](https://developer.wordpress.com/apps/new/). For its redirect URL, use the address shown under **API Token Configuration** on **Settings → Push Syndication**.
+1. Create an application at [developer.wordpress.com/apps/new](https://developer.wordpress.com/apps/new/). For its redirect URL, use the address shown under **API Token Configuration** on **Settings → Push Syndication**. That section is shown when the WordPress.com REST transport is available.
 2. On that settings screen, enter the application's client ID and client secret, and save. The secret is stored encrypted.
 3. Choose **Authorize**, sign in to WordPress.com if asked, and choose the site to authorize.
 4. You're returned to the settings screen, which shows the access token, blog ID and blog URL. Copy them into the site's fields. The settings screen doesn't store the token itself.
