@@ -269,7 +269,9 @@ Filters a post before its first push to a WordPress.com site. Return `false` to 
 
 ### syn_rest_push_filter_new_post_body
 
-Filters the data sent to the WordPress.com API for a new post. Add any field the [v1 API](https://developer.wordpress.com/docs/api/) accepts, such as `type` or `featured_image`.
+Filters the data sent to the WordPress.com API for a new post. Add any field the [v1 API](https://developer.wordpress.com/docs/api/) accepts, such as `type`.
+
+Featured images are sent automatically after the post is created. Setting `featured_image` here replaces that: the value must be an attachment ID on the WordPress.com site, and no image is uploaded for this push.
 
 - `array $body` `title`, `content`, `excerpt`, `status`, `password`, `date` (ISO 8601, UTC), `categories` and `tags` (comma-separated names).
 - `int $post_ID`
