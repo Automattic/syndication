@@ -838,6 +838,267 @@ class Syndication_WP_XMLRPC_Client_Extensions {
 
 	public static function init() {
 		add_filter( 'xmlrpc_methods', array( __CLASS__, 'push_syndicate_methods' ) );
+		add_filter( 'xmlrpc_methods', array( __CLASS__, 'wrap_core_post_methods' ), 20 );
+	}
+
+	/**
+	 * Wrap core's post methods so pushes received from another syndication site are logged.
+	 *
+	 * The wrapper only adds logging: the original callback still handles the request and
+	 * its result is returned unchanged. Calls without the syn_source_url custom field,
+	 * including every ordinary XML-RPC client, are passed straight through.
+	 *
+	 * Run after push_syndicate_methods() so only core's methods are wrapped, never the
+	 * plugin's own thumbnail and gallery methods.
+	 *
+	 * @param array $methods Registered XML-RPC methods.
+	 * @return array
+	 */
+	public static function wrap_core_post_methods( $methods ) {
+		$wrapped_methods = array(
+			'wp.newPost'    => 'new',
+			'wp.editPost'   => 'update',
+			'wp.deletePost' => 'delete',
+		);
+
+		foreach ( $wrapped_methods as $method => $event ) {
+			if ( ! isset( $methods[ $method ] ) ) {
+				continue;
+			}
+
+			/*
+			 * Core registers its post methods as `this:wp_newPost` strings, which IXR_Server
+			 * resolves against the server object. Neither a closure nor a plain function
+			 * name works in their place, so wrap the original in an object callback.
+			 */
+			$methods[ $method ] = array( new Syndication_XMLRPC_Incoming_Push( $methods[ $method ], $event ), 'handle' );
+		}
+
+		return $methods;
+	}
+
+	/**
+	 * Call a core post method, logging it when the request came from a syndication site.
+	 *
+	 * @param string   $event    Event type: new, update or delete.
+	 * @param array    $args     Arguments sent by the caller.
+	 * @param callable $original The core method callback.
+	 * @return mixed The original callback's result, unchanged.
+	 * @throws Throwable If the original callback throws.
+	 */
+	public static function handle_incoming_push( $event, $args, $original ) {
+		$context = self::get_incoming_context( $event, $args );
+
+		// Nothing marks this as a syndication request, so leave the call untouched.
+		if ( null === $context ) {
+			return call_user_func( $original, $args );
+		}
+
+		try {
+			$result = call_user_func( $original, $args );
+		} catch ( Throwable $e ) {
+			/*
+			 * Only log once the request authenticated. Anyone can send XML-RPC, and a
+			 * failing request must not be able to fill the global log.
+			 */
+			if ( 0 !== get_current_user_id() ) {
+				try {
+					Syndication_Logger::log_option_error(
+						'receive_' . $event,
+						Syndication_Logger::describe_throwable( $e ),
+						$context['local_id'],
+						null,
+						array(
+							'direction'  => 'receive',
+							'transport'  => 'WP_XMLRPC',
+							'source_url' => $context['source_url'],
+						)
+					);
+				} catch ( Throwable $log_error ) {
+					self::report_logging_failure( $log_error );
+				}
+			}
+
+			throw $e;
+		}
+
+		/*
+		 * Logging and the action are observers. If either throws, the post has already
+		 * been created, updated or deleted, so the caller still has to receive the
+		 * original result rather than an exception from a subscriber.
+		 */
+		try {
+			self::log_incoming_result( $event, $context, $result );
+		} catch ( Throwable $e ) {
+			self::report_logging_failure( $e );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Report a failure inside the logging path without disrupting the XML-RPC request.
+	 *
+	 * @param Throwable $throwable The failure.
+	 */
+	private static function report_logging_failure( $throwable ) {
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Last-resort report when the logging path itself fails.
+			error_log( 'Syndication could not log an incoming push. ' . Syndication_Logger::describe_throwable( $throwable ) );
+		}
+	}
+
+	/**
+	 * Identify a syndication request and the source of the post it carries.
+	 *
+	 * @param string $event Event type: new, update or delete.
+	 * @param array  $args  Arguments sent by the caller.
+	 * @return array|null Context with local_id and source_url, or null when not a syndication request.
+	 */
+	private static function get_incoming_context( $event, $args ) {
+		if ( ! is_array( $args ) ) {
+			return null;
+		}
+
+		// Core's signatures: new and update carry the post fields at index 3 and 4.
+		$source_url = '';
+		$local_id   = 0;
+
+		if ( 'new' === $event ) {
+			if ( ! isset( $args[3] ) || ! is_array( $args[3] ) ) {
+				return null;
+			}
+
+			$source_url = self::get_source_url( $args[3]['custom_fields'] ?? array() );
+		} elseif ( 'update' === $event ) {
+			if ( ! isset( $args[3], $args[4] ) || ! is_array( $args[4] ) ) {
+				return null;
+			}
+
+			$local_id   = (int) $args[3];
+			$source_url = self::get_source_url( $args[4]['custom_fields'] ?? array() );
+		} elseif ( 'delete' === $event ) {
+			if ( ! isset( $args[3] ) ) {
+				return null;
+			}
+
+			$local_id = (int) $args[3];
+		}
+
+		// A delete carries no custom fields, so read the marker the earlier push stored.
+		if ( '' === $source_url && $local_id > 0 ) {
+			$source_url = (string) get_post_meta( $local_id, 'syn_source_url', true );
+		}
+
+		if ( '' === $source_url ) {
+			return null;
+		}
+
+		return array(
+			'local_id'   => $local_id,
+			'source_url' => esc_url_raw( substr( $source_url, 0, 2048 ) ),
+		);
+	}
+
+	/**
+	 * Find the source URL in a request's custom fields.
+	 *
+	 * @param mixed $custom_fields Custom fields sent with the post.
+	 * @return string The source URL, or an empty string when the marker isn't present.
+	 */
+	private static function get_source_url( $custom_fields ) {
+		if ( ! is_array( $custom_fields ) ) {
+			return '';
+		}
+
+		foreach ( $custom_fields as $custom_field ) {
+			if ( ! is_array( $custom_field ) || ! isset( $custom_field['key'], $custom_field['value'] ) ) {
+				continue;
+			}
+
+			if ( 'syn_source_url' === $custom_field['key'] && is_string( $custom_field['value'] ) ) {
+				return $custom_field['value'];
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Log the result of an incoming syndication push.
+	 *
+	 * @param string $event   Event type: new, update or delete.
+	 * @param array  $context Context from get_incoming_context().
+	 * @param mixed  $result  The core method's result.
+	 */
+	private static function log_incoming_result( $event, $context, $result ) {
+		/*
+		 * A failed request may have failed before authenticating, so there is no user to
+		 * attribute it to. Do not let an unauthenticated caller write the global log.
+		 */
+		if ( $result instanceof IXR_Error && 0 === get_current_user_id() ) {
+			return;
+		}
+
+		$post_id = (int) $context['local_id'];
+
+		// A new post's ID only exists in the result.
+		if ( 'new' === $event && ( is_int( $result ) || ( is_string( $result ) && ctype_digit( $result ) ) ) ) {
+			$post_id = (int) $result;
+		}
+
+		$extra = array(
+			'direction'  => 'receive',
+			'transport'  => 'WP_XMLRPC',
+			'local_id'   => $post_id,
+			'source_url' => $context['source_url'],
+		);
+
+		if ( $result instanceof IXR_Error ) {
+			// IXR_Error exposes its code and message as properties, not getErrorCode()/getErrorMessage().
+			$extra['error_code'] = (string) $result->code;
+
+			$message = is_string( $result->message ) ? $result->message : __( 'The remote site sent an unexpected reply.', 'push-syndication' );
+
+			Syndication_Logger::log_option_error(
+				'receive_' . $event,
+				substr( $message, 0, 2048 ),
+				$post_id,
+				null,
+				$extra
+			);
+		} elseif ( 'new' === $event ? $post_id > 0 : true === $result ) {
+			Syndication_Logger::log_option_success(
+				'receive_' . $event,
+				sprintf( '%s,%d', $context['source_url'], $post_id ),
+				$post_id,
+				null,
+				$extra
+			);
+		} else {
+			Syndication_Logger::log_option_error(
+				'receive_' . $event,
+				__( 'The remote site sent an unexpected reply.', 'push-syndication' ),
+				$post_id,
+				null,
+				$extra
+			);
+		}
+
+		/**
+		 * Fires after a post pushed by another syndication site has been created, updated or deleted.
+		 *
+	 * Fires only for requests that carry the syn_source_url custom field, or whose target
+	 * post does, so ordinary XML-RPC traffic is not reported.
+	 *
+	 * @since 2.4.0
+	 *
+	 * @param string $event      Event type: new, update or delete.
+		 * @param int    $post_id    Local post ID, or 0 for a failed creation.
+		 * @param string $source_url URL of the post on the sending site.
+		 * @param mixed  $result     The XML-RPC method's result.
+		 */
+		do_action( 'syndication_incoming_push', $event, $post_id, $context['source_url'], $result );
 	}
 
 	public static function push_syndicate_methods( $methods ) {

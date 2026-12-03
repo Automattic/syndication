@@ -1121,6 +1121,20 @@ class WP_Push_Syndication_Server {
 		// If another process holds the lock, try again shortly rather than dropping this push.
 		if ( 'locked' === get_transient( 'syn_syndicate_lock' ) ) {
 			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'syn_push_content', array( $sites ) );
+
+			$post_id = isset( $sites['post_ID'] ) ? (int) $sites['post_ID'] : 0;
+			Syndication_Logger::log_option_info(
+				'push_locked',
+				sprintf(
+					/* translators: %d: Post ID whose push was postponed. */
+					__( 'postponed push for post %d because another push is still running', 'push-syndication' ),
+					$post_id
+				),
+				$post_id,
+				null,
+				array( 'direction' => 'push' )
+			);
+
 			return;
 		}
 
@@ -1179,6 +1193,19 @@ class WP_Push_Syndication_Server {
 
 						if ( ! empty( $unique_id ) && $client->is_source_site_post( 'post_uniqueid', $unique_id, get_post_type( $post_ID ) ) ) {
 							$slave_post_states = $states_before_site;
+
+							Syndication_Logger::log_post_info(
+								$site->ID,
+								'skip_source_post',
+								__( 'skipping post because a copy from this site already exists on the target site', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'push',
+									'transport' => $transport_type,
+									'local_id'  => $post_ID,
+								)
+							);
+
 							continue;
 						}
 					}
@@ -1187,6 +1214,18 @@ class WP_Push_Syndication_Server {
 
 						$push_new_shortcircuit = apply_filters( 'syn_pre_push_new_post_shortcircuit', false, $post_ID, $site, $transport_type, $client, $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
 						if ( true === $push_new_shortcircuit ) {
+							Syndication_Logger::log_post_info(
+								$site->ID,
+								'skip_pre_push_new_post',
+								__( 'skipping post per syn_pre_push_new_post_shortcircuit', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'push',
+									'transport' => $transport_type,
+									'local_id'  => $post_ID,
+								)
+							);
+
 							continue;
 						}
 
@@ -1195,6 +1234,20 @@ class WP_Push_Syndication_Server {
 						$push_edit_shortcircuit = apply_filters( 'syn_pre_push_edit_post_shortcircuit', false, $post_ID, $site, $transport_type, $client, $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
 						if ( true === $push_edit_shortcircuit ) {
 							$slave_post_states = $states_before_site;
+
+							Syndication_Logger::log_post_info(
+								$site->ID,
+								'skip_pre_push_edit_post',
+								__( 'skipping post per syn_pre_push_edit_post_shortcircuit', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'push',
+									'transport' => $transport_type,
+									'local_id'  => $post_ID,
+									'remote_id' => (int) $info['ext_ID'],
+								)
+							);
+
 							continue;
 						}
 
@@ -1249,6 +1302,20 @@ class WP_Push_Syndication_Server {
 						$push_delete_shortcircuit = apply_filters( 'syn_pre_push_delete_post_shortcircuit', false, $info['ext_ID'], $post_ID, $site->ID, $transport_type, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
 						if ( true === $push_delete_shortcircuit ) {
 							$slave_post_states[ $info['state'] ][ $site->ID ] = $states_before_site[ $info['state'] ][ $site->ID ];
+
+							Syndication_Logger::log_post_info(
+								$site->ID,
+								'skip_pre_push_delete_post',
+								__( 'skipping remote deletion per syn_pre_push_delete_post_shortcircuit', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'push',
+									'transport' => $transport_type,
+									'local_id'  => $post_ID,
+									'remote_id' => (int) $info['ext_ID'],
+								)
+							);
+
 							continue;
 						}
 
@@ -1864,11 +1931,29 @@ class WP_Push_Syndication_Server {
 			}
 
 			$transport_type = get_post_meta( $site_id, 'syn_transport_type', true );
-			$client         = $this->get_site_client( $transport_type, $site_id );
-			if ( ! $client ) {
+
+			// A broken client or feed filter must not stop the other sites being pulled.
+			try {
+				$client = $this->get_site_client( $transport_type, $site_id );
+				if ( ! $client ) {
+					continue;
+				}
+
+				$posts = apply_filters( 'syn_pre_pull_posts', $client->get_posts(), $site, $client ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Existing public hook.
+			} catch ( Throwable $e ) {
+				Syndication_Logger::log_post_error(
+					$site_id,
+					'pull_error',
+					Syndication_Logger::describe_throwable( $e ),
+					null,
+					array(
+						'direction' => 'pull',
+						'transport' => $transport_type,
+					)
+				);
+
 				continue;
 			}
-			$posts          = apply_filters( 'syn_pre_pull_posts', $client->get_posts(), $site, $client );
 
 			$post_types_processed = array();
 
@@ -1881,11 +1966,25 @@ class WP_Push_Syndication_Server {
 						_n( 'starting import for site id %1$d with %2$s post', 'starting import for site id %1$d with %2$s posts', count( $posts ), 'push-syndication' ),
 						$site_id,
 						number_format_i18n( count( $posts ) )
+					),
+					null,
+					array(
+						'direction' => 'pull',
+						'transport' => $transport_type,
 					)
 				);
 			} else {
-				// translators: %d: Site post ID.
-				Syndication_Logger::log_post_info( $site_id, $status = 'no_posts', $message = sprintf( __( 'no posts for site id %d', 'push-syndication' ), $site_id ), $log_time = null, $extra = array() );
+				Syndication_Logger::log_post_info(
+					$site_id,
+					'no_posts',
+					// translators: %d: Site post ID.
+					sprintf( __( 'no posts for site id %d', 'push-syndication' ), $site_id ),
+					null,
+					array(
+						'direction' => 'pull',
+						'transport' => $transport_type,
+					)
+				);
 			}
 
 			if ( is_array( $posts ) && ! empty( $posts ) ) {
@@ -1896,7 +1995,16 @@ class WP_Push_Syndication_Server {
 					}
 
 					if ( empty( $post['post_guid'] ) ) {
-						Syndication_Logger::log_post_error( $site_id, $status = 'no_post_guid', $message = sprintf( __( 'skipping post no guid', 'push-syndication' ) ), $log_time = null, $extra = array( 'post' => $post ) );
+						Syndication_Logger::log_post_error(
+							$site_id,
+							'no_post_guid',
+							__( 'skipping post no guid', 'push-syndication' ),
+							null,
+							array(
+								'direction' => 'pull',
+								'transport' => $transport_type,
+							)
+						);
 						continue;
 					}
 					$post_id = $this->find_post_by_guid( $post['post_guid'], $post, $site );
@@ -1904,12 +2012,32 @@ class WP_Push_Syndication_Server {
 					if ( $post_id ) {
 						$pull_edit_shortcircuit = apply_filters( 'syn_pre_pull_edit_post_shortcircuit', false, $post, $site, $transport_type, $client );
 						if ( true === $pull_edit_shortcircuit ) {
-							Syndication_Logger::log_post_info( $site_id, $status = 'skip_pre_pull_edit_post', $message = sprintf( __( 'skipping post per syn_pre_pull_edit_post_shortcircuit', 'push-syndication' ) ), $log_time = null, $extra = array( 'post' => $post ) );
+							Syndication_Logger::log_post_info(
+								$site_id,
+								'skip_pre_pull_edit_post',
+								__( 'skipping post per syn_pre_pull_edit_post_shortcircuit', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'pull',
+									'transport' => $transport_type,
+									'local_id'  => $post_id,
+								)
+							);
 							continue;
 						}
 						// if updation is disabled continue.
 						if ( 'on' !== $this->push_syndicate_settings['update_pulled_posts'] ) {
-							Syndication_Logger::log_post_info( $site_id, $status = 'skip_update_pulled_posts', $message = sprintf( __( 'skipping post update per update_pulled_posts setting', 'push-syndication' ) ), $log_time = null, $extra = array( 'post' => $post ) );
+							Syndication_Logger::log_post_info(
+								$site_id,
+								'skip_update_pulled_posts',
+								__( 'skipping post update per update_pulled_posts setting', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'pull',
+									'transport' => $transport_type,
+									'local_id'  => $post_id,
+								)
+							);
 							continue;
 						}
 						$post['ID'] = $post_id;
@@ -1930,7 +2058,16 @@ class WP_Push_Syndication_Server {
 					} else {
 						$pull_new_shortcircuit = apply_filters( 'syn_pre_pull_new_post_shortcircuit', false, $post, $site, $transport_type, $client );
 						if ( true === $pull_new_shortcircuit ) {
-							Syndication_Logger::log_post_info( $site_id, $status = 'syn_pre_pull_new_post_shortcircuit', $message = sprintf( __( 'skipping post per syn_pre_pull_edit_post_shortcircuit', 'push-syndication' ) ), $log_time = null, $extra = array( 'post' => $post ) );
+							Syndication_Logger::log_post_info(
+								$site_id,
+								'skip_pre_pull_new_post',
+								__( 'skipping post per syn_pre_pull_new_post_shortcircuit', 'push-syndication' ),
+								null,
+								array(
+									'direction' => 'pull',
+									'transport' => $transport_type,
+								)
+							);
 							continue;
 						}
 						$post = apply_filters( 'syn_pull_new_post', $post, $site, $client );
