@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-16T17:15:48+00:00\n"
+"POT-Creation-Date: 2026-12-03T18:42:31+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: push-syndication\n"
@@ -162,11 +162,17 @@ msgstr ""
 msgid "skipped by a push filter"
 msgstr ""
 
-#: includes/class-syndication-logger.php:392
+#. translators: 1: PHP class of the error, 2: file name, 3: line number.
+#: includes/class-syndication-logger.php:327
+#, php-format
+msgid "Unexpected %1$s in %2$s on line %3$d."
+msgstr ""
+
+#: includes/class-syndication-logger.php:405
 msgid "You need to provide a valid post_id or use log_option instead"
 msgstr ""
 
-#: includes/class-syndication-logger.php:397
+#: includes/class-syndication-logger.php:410
 msgid "The post_id provided does not exist."
 msgstr ""
 
@@ -190,7 +196,7 @@ msgstr ""
 
 #. translators: %d: HTTP status code.
 #: includes/class-syndication-wp-rest-client.php:251
-#: includes/class-wp-push-syndication-server.php:643
+#: includes/class-wp-push-syndication-server.php:708
 #, php-format
 msgid "Unexpected response from WordPress.com (HTTP status %d)."
 msgstr ""
@@ -202,9 +208,9 @@ msgid "To generate the following information automatically, visit the <a href=\"
 msgstr ""
 
 #: includes/class-syndication-wp-rest-client.php:373
-#: includes/class-wp-push-syndication-server.php:451
-#: includes/class-wp-push-syndication-server.php:684
-#: includes/class-wp-push-syndication-server.php:954
+#: includes/class-wp-push-syndication-server.php:478
+#: includes/class-wp-push-syndication-server.php:749
+#: includes/class-wp-push-syndication-server.php:1019
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -213,8 +219,8 @@ msgid "Enter API Token"
 msgstr ""
 
 #: includes/class-syndication-wp-rest-client.php:392
-#: includes/class-syndication-wp-xmlrpc-client.php:674
-#: includes/class-wp-push-syndication-server.php:583
+#: includes/class-syndication-wp-xmlrpc-client.php:785
+#: includes/class-wp-push-syndication-server.php:648
 msgid "Leave blank to keep the saved value."
 msgstr ""
 
@@ -226,65 +232,65 @@ msgstr ""
 msgid "Enter a valid Blog URL"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:200
+#: includes/class-syndication-wp-rss-client.php:213
 #: includes/class-syndication-wp-xml-client.php:610
 msgid "Enter feed URL"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:206
+#: includes/class-syndication-wp-rss-client.php:219
 #: includes/class-syndication-wp-xml-client.php:616
 msgid "Select post type"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:224
+#: includes/class-syndication-wp-rss-client.php:237
 #: includes/class-syndication-wp-xml-client.php:630
 msgid "Select post status"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:242
+#: includes/class-syndication-wp-rss-client.php:255
 #: includes/class-syndication-wp-xml-client.php:644
 msgid "Select comment status"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:246
-#: includes/class-syndication-wp-rss-client.php:255
+#: includes/class-syndication-wp-rss-client.php:259
+#: includes/class-syndication-wp-rss-client.php:268
 #: includes/class-syndication-wp-xml-client.php:648
 #: includes/class-syndication-wp-xml-client.php:657
 msgid "Open"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:247
-#: includes/class-syndication-wp-rss-client.php:256
+#: includes/class-syndication-wp-rss-client.php:260
+#: includes/class-syndication-wp-rss-client.php:269
 #: includes/class-syndication-wp-xml-client.php:649
 #: includes/class-syndication-wp-xml-client.php:658
 msgid "Closed"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:251
+#: includes/class-syndication-wp-rss-client.php:264
 #: includes/class-syndication-wp-xml-client.php:653
 msgid "Select ping status"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:260
+#: includes/class-syndication-wp-rss-client.php:273
 msgid "Select category status"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:264
+#: includes/class-syndication-wp-rss-client.php:277
 msgid "Import categories"
 msgstr ""
 
-#: includes/class-syndication-wp-rss-client.php:265
+#: includes/class-syndication-wp-rss-client.php:278
 msgid "Ignore categories"
 msgstr ""
 
 #. translators: %s: Feed URL.
-#: includes/class-syndication-wp-rss-client.php:315
+#: includes/class-syndication-wp-rss-client.php:328
 #, php-format
 msgid "Failed to parse feed at: %s"
 msgstr ""
 
 #. translators: %s: Size of the fetched feed, in bytes.
-#: includes/class-syndication-wp-rss-client.php:326
+#: includes/class-syndication-wp-rss-client.php:339
 #: includes/class-syndication-wp-xml-client.php:268
 #, php-format
 msgid "fetched feed with %s byte"
@@ -433,71 +439,80 @@ msgid "Mapping added."
 msgstr ""
 
 #. translators: %d: HTTP status code.
-#: includes/class-syndication-wp-xml-client.php:1170
+#: includes/class-syndication-wp-xml-client.php:1176
 #, php-format
 msgid "Failed to fetch XML feed; HTTP status %d."
 msgstr ""
 
-#: includes/class-syndication-wp-xml-client.php:1179
+#: includes/class-syndication-wp-xml-client.php:1185
 msgid "Refused XML feed: it declares a document type."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:203
+#: includes/class-syndication-wp-xmlrpc-client.php:86
+msgid "The remote site sent an unexpected reply."
+msgstr ""
+
+#: includes/class-syndication-wp-xmlrpc-client.php:265
 msgid "Remote post doesn't exist."
 msgstr ""
 
 #. translators: 1: meta value searched for, 2: number of remote posts checked
-#: includes/class-syndication-wp-xmlrpc-client.php:614
+#: includes/class-syndication-wp-xmlrpc-client.php:722
 #, php-format
 msgid "Stopped looking for %1$s on the remote site after %2$s post without a match. Pushing the post."
 msgid_plural "Stopped looking for %1$s on the remote site after %2$s posts without a match. Pushing the post."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:656
+#: includes/class-syndication-wp-xmlrpc-client.php:767
 msgid "Enter a valid site URL"
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:662
+#: includes/class-syndication-wp-xmlrpc-client.php:773
 msgid "Enter Username"
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:668
+#: includes/class-syndication-wp-xmlrpc-client.php:779
 msgid "Enter Password"
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:782
-#: includes/class-syndication-wp-xmlrpc-client.php:916
+#: includes/class-syndication-wp-xmlrpc-client.php:948
+#: includes/class-syndication-wp-xmlrpc-client.php:1084
 msgid "Sorry, you are not allowed to upload files."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:786
+#: includes/class-syndication-wp-xmlrpc-client.php:952
 msgid "Please specify a valid post_ID."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:790
+#: includes/class-syndication-wp-xmlrpc-client.php:957
 msgid "Sorry, you are not allowed to edit this post."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:795
-#: includes/class-syndication-wp-xmlrpc-client.php:921
+#: includes/class-syndication-wp-xmlrpc-client.php:961
+#: includes/class-syndication-wp-xmlrpc-client.php:1088
+msgid "Sorry, the image details provided were not valid."
+msgstr ""
+
+#: includes/class-syndication-wp-xmlrpc-client.php:966
+#: includes/class-syndication-wp-xmlrpc-client.php:1093
 msgid "Sorry, the image URL provided was incorrect."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:822
-#: includes/class-syndication-wp-xmlrpc-client.php:947
+#: includes/class-syndication-wp-xmlrpc-client.php:993
+#: includes/class-syndication-wp-xmlrpc-client.php:1119
 msgid "Sorry, looks like the image upload failed."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:832
+#: includes/class-syndication-wp-xmlrpc-client.php:1003
 msgid "Could not attach post thumbnail."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:874
+#: includes/class-syndication-wp-xmlrpc-client.php:1041
 msgid "Sorry, you are not allowed to post on this site."
 msgstr ""
 
-#: includes/class-syndication-wp-xmlrpc-client.php:884
+#: includes/class-syndication-wp-xmlrpc-client.php:1051
 msgid "Could not remove post thumbnail."
 msgstr ""
 
@@ -562,8 +577,8 @@ msgid "Site"
 msgstr ""
 
 #: includes/class-wp-push-syndication-server.php:114
-#: includes/class-wp-push-syndication-server.php:731
-#: includes/class-wp-push-syndication-server.php:734
+#: includes/class-wp-push-syndication-server.php:796
+#: includes/class-wp-push-syndication-server.php:799
 msgid "Add Site"
 msgstr ""
 
@@ -592,7 +607,7 @@ msgid "Sites in the network"
 msgstr ""
 
 #: includes/class-wp-push-syndication-server.php:143
-#: includes/class-wp-push-syndication-server.php:381
+#: includes/class-wp-push-syndication-server.php:407
 msgid "Site Groups"
 msgstr ""
 
@@ -633,306 +648,314 @@ msgstr ""
 msgid "New Site Group Name"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:195
+#: includes/class-wp-push-syndication-server.php:221
 msgctxt "column name"
 msgid "Site Name"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:196
+#: includes/class-wp-push-syndication-server.php:222
 msgctxt "column name"
 msgid "Client Type"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:197
+#: includes/class-wp-push-syndication-server.php:223
 msgctxt "column name"
 msgid "Site Groups"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:198
+#: includes/class-wp-push-syndication-server.php:224
 msgctxt "column name"
 msgid "Status"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:199
+#: includes/class-wp-push-syndication-server.php:225
 msgctxt "column name"
 msgid "Date"
 msgstr ""
 
 #. translators: %s: Transport type of the site.
-#: includes/class-wp-push-syndication-server.php:214
+#: includes/class-wp-push-syndication-server.php:240
 #, php-format
 msgid "Unknown (%s)"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:223
-#: includes/class-wp-push-syndication-server.php:712
+#: includes/class-wp-push-syndication-server.php:249
+#: includes/class-wp-push-syndication-server.php:777
 msgid "Disabled"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:225
-#: includes/class-wp-push-syndication-server.php:711
+#: includes/class-wp-push-syndication-server.php:251
+#: includes/class-wp-push-syndication-server.php:776
 msgid "Enabled"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:365
-#: includes/class-wp-push-syndication-server.php:403
+#: includes/class-wp-push-syndication-server.php:391
+#: includes/class-wp-push-syndication-server.php:430
 msgid "Push Syndication Settings"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:365
+#: includes/class-wp-push-syndication-server.php:391
 msgid "Push Syndication"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:382
-#: includes/class-wp-push-syndication-server.php:455
-#: includes/class-wp-push-syndication-server.php:961
+#: includes/class-wp-push-syndication-server.php:408
+#: includes/class-wp-push-syndication-server.php:482
+#: includes/class-wp-push-syndication-server.php:1026
 msgid "Select site groups"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:384
+#: includes/class-wp-push-syndication-server.php:410
 msgid "Pull Options"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:385
+#: includes/class-wp-push-syndication-server.php:411
 msgid "Specify time interval in seconds"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:386
+#: includes/class-wp-push-syndication-server.php:412
 msgid "Maximum pull attempts"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:387
+#: includes/class-wp-push-syndication-server.php:413
 msgid "Update pulled posts"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:389
+#: includes/class-wp-push-syndication-server.php:415
 msgid "Post Types"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:390
-#: includes/class-wp-push-syndication-server.php:531
+#: includes/class-wp-push-syndication-server.php:416
+#: includes/class-wp-push-syndication-server.php:557
 msgid "Select post types"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:392
+#: includes/class-wp-push-syndication-server.php:417
+msgid "Include non-public post types"
+msgstr ""
+
+#: includes/class-wp-push-syndication-server.php:419
 msgid "Delete Pushed Posts"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:393
+#: includes/class-wp-push-syndication-server.php:420
 msgid "Delete pushed posts"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:395
+#: includes/class-wp-push-syndication-server.php:422
 msgid "API Token Configuration"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:396
+#: includes/class-wp-push-syndication-server.php:423
 msgid "Enter your client ID"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:397
+#: includes/class-wp-push-syndication-server.php:424
 msgid "Enter your client secret"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:413
+#: includes/class-wp-push-syndication-server.php:440
 msgid "Pull Now"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:433
+#: includes/class-wp-push-syndication-server.php:460
 msgid "Select the site groups to pull content from"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:450
-#: includes/class-wp-push-syndication-server.php:953
+#: includes/class-wp-push-syndication-server.php:477
+#: includes/class-wp-push-syndication-server.php:1018
 msgid "No site groups defined yet. You must group your sites into site groups to syndicate content."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:451
-#: includes/class-wp-push-syndication-server.php:954
+#: includes/class-wp-push-syndication-server.php:478
+#: includes/class-wp-push-syndication-server.php:1019
 msgid "Create new"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:476
+#: includes/class-wp-push-syndication-server.php:503
 msgid "Configure options for pulling content"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:489
+#: includes/class-wp-push-syndication-server.php:516
 msgid "Site will be disabled after failure threshold is reached. Set to 0 to disable."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:523
+#: includes/class-wp-push-syndication-server.php:550
 msgid "Select the post types to add support for pushing content"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:552
+#: includes/class-wp-push-syndication-server.php:612
+msgid "List custom post types that are not public. Post types that keep their content in custom database tables may not syndicate correctly."
+msgstr ""
+
+#: includes/class-wp-push-syndication-server.php:617
 msgid "Tick the box to delete all the pushed posts when the master post is deleted"
 msgstr ""
 
 #. translators: %s: URL of the WordPress.com page for creating an application.
-#: includes/class-wp-push-syndication-server.php:566
+#: includes/class-wp-push-syndication-server.php:631
 #, php-format
 msgid "To syndicate content to WordPress.com you must <a href=\"%s\">create a new application</a>."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:571
+#: includes/class-wp-push-syndication-server.php:636
 msgid "Enter the Redirect URI as follows"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:601
+#: includes/class-wp-push-syndication-server.php:666
 msgid "Authorization"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:608
+#: includes/class-wp-push-syndication-server.php:673
 msgid "Click the authorize button to generate api token"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:612
-#: includes/class-wp-push-syndication-server.php:652
+#: includes/class-wp-push-syndication-server.php:677
+#: includes/class-wp-push-syndication-server.php:717
 msgid "Authorize"
 msgstr ""
 
 #. translators: %s: Reason the token request failed.
-#: includes/class-wp-push-syndication-server.php:647
+#: includes/class-wp-push-syndication-server.php:712
 #, php-format
 msgid "Error retrieving API token: %s"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:648
+#: includes/class-wp-push-syndication-server.php:713
 msgid "Please authorize again."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:664
+#: includes/class-wp-push-syndication-server.php:729
 msgid "Access token"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:668
+#: includes/class-wp-push-syndication-server.php:733
 msgid "Blog ID"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:672
+#: includes/class-wp-push-syndication-server.php:737
 msgid "Blog URL"
 msgstr ""
 
 #. translators: %s: Link to WordPress.com.
-#: includes/class-wp-push-syndication-server.php:683
+#: includes/class-wp-push-syndication-server.php:748
 #, php-format
 msgid "Enter the above details in the relevant fields when registering a %s site."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:697
+#: includes/class-wp-push-syndication-server.php:762
 msgid "Site Settings"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:699
+#: includes/class-wp-push-syndication-server.php:764
 msgid "Site Status"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:709
+#: includes/class-wp-push-syndication-server.php:774
 msgid "Status:"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:722
+#: includes/class-wp-push-syndication-server.php:787
 msgid "Move to Trash"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:741
-#: includes/class-wp-push-syndication-server.php:742
+#: includes/class-wp-push-syndication-server.php:806
+#: includes/class-wp-push-syndication-server.php:807
 msgid "Update"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:774
-#: includes/class-wp-push-syndication-server.php:896
+#: includes/class-wp-push-syndication-server.php:839
+#: includes/class-wp-push-syndication-server.php:961
 msgid "Transport class not found!"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:786
+#: includes/class-wp-push-syndication-server.php:851
 msgid "Select a transport type"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:798
+#: includes/class-wp-push-syndication-server.php:863
 msgid "Change transport"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:810
+#: includes/class-wp-push-syndication-server.php:875
 msgctxt "transport mode"
 msgid "push"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:811
+#: includes/class-wp-push-syndication-server.php:876
 msgctxt "transport mode"
 msgid "pull"
 msgstr ""
 
 #. translators: 1: Client name, 2: Client mode.
-#: includes/class-wp-push-syndication-server.php:816
+#: includes/class-wp-push-syndication-server.php:881
 #, php-format
 msgid "%1$s (%2$s)"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:897
+#: includes/class-wp-push-syndication-server.php:962
 msgid "Connection Successful!"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:898
+#: includes/class-wp-push-syndication-server.php:963
 msgid "Something went wrong when connecting to the site. Site disabled."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:901
+#: includes/class-wp-push-syndication-server.php:966
 msgid "Invalid URL."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:902
+#: includes/class-wp-push-syndication-server.php:967
 msgid "You do not have sufficient capability to perform this action."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:903
+#: includes/class-wp-push-syndication-server.php:968
 msgid "Bad login/pass combination."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:904
+#: includes/class-wp-push-syndication-server.php:969
 msgid "XML-RPC services are disabled on this site."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:905
+#: includes/class-wp-push-syndication-server.php:970
 msgid "Transport error. Invalid endpoint"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:906
+#: includes/class-wp-push-syndication-server.php:971
 msgid "Something went wrong when connecting to the site."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:909
+#: includes/class-wp-push-syndication-server.php:974
 msgid "Invalid URL"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:929
+#: includes/class-wp-push-syndication-server.php:994
 msgid "Syndicate"
 msgstr ""
 
 #. translators: %s: source site hostname
-#: includes/class-wp-push-syndication-server.php:988
+#: includes/class-wp-push-syndication-server.php:1053
 #, php-format
 msgid "Source: %s"
 msgstr ""
 
 #. translators: %s: Post type name.
-#: includes/class-wp-push-syndication-server.php:1629
+#: includes/class-wp-push-syndication-server.php:1756
 #, php-format
 msgid "skipping post with disallowed post type %s"
 msgstr ""
 
 #. translators: %s: Transport type of the site.
-#: includes/class-wp-push-syndication-server.php:1662
+#: includes/class-wp-push-syndication-server.php:1789
 #, php-format
 msgid "skipping site with unknown transport type \"%s\""
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1681
+#: includes/class-wp-push-syndication-server.php:1808
 msgid "Pull Time Interval"
 msgstr ""
 
 #. translators: 1: Site post ID, 2: Number of posts in the feed.
-#: includes/class-wp-push-syndication-server.php:1794
+#: includes/class-wp-push-syndication-server.php:1921
 #, php-format
 msgid "starting import for site id %1$d with %2$s post"
 msgid_plural "starting import for site id %1$d with %2$s posts"
@@ -940,20 +963,20 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: Site post ID.
-#: includes/class-wp-push-syndication-server.php:1801
+#: includes/class-wp-push-syndication-server.php:1928
 #, php-format
 msgid "no posts for site id %d"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1812
+#: includes/class-wp-push-syndication-server.php:1939
 msgid "skipping post no guid"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1820
-#: includes/class-wp-push-syndication-server.php:1846
+#: includes/class-wp-push-syndication-server.php:1947
+#: includes/class-wp-push-syndication-server.php:1973
 msgid "skipping post per syn_pre_pull_edit_post_shortcircuit"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1825
+#: includes/class-wp-push-syndication-server.php:1952
 msgid "skipping post update per update_pulled_posts setting"
 msgstr ""

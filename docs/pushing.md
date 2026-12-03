@@ -8,6 +8,8 @@ To push, you need at least one [WordPress XML-RPC or WordPress.com REST site](se
 
 On **Settings → Push Syndication**, under **Post Types**, tick the post types that can be pushed. Posts are ticked by default. The **Syndicate** box appears only on the edit screens of these post types. Unticking a type hides the box, but posts of that type that already have site groups keep being pushed: untick their site groups first.
 
+Only public post types are listed at first. If a plugin or theme registers a custom post type that is not public, tick **Include non-public post types** to add it to the list. The plugin's own site type and WordPress's internal types are never listed. Post types that keep their content in custom database tables may not push correctly.
+
 ## Choose where a post goes
 
 When you edit a post, the **Syndicate** box lists every site group. Tick the site groups the post should go to, and save. If the post was pushed to this site from another one over XML-RPC, the box also shows that site's host.
