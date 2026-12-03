@@ -4,8 +4,8 @@ Pulling imports items from a feed into this site as posts, on a schedule. Each f
 
 ## Schedule pulls
 
-1. [Add each feed as a site](setting-up-sites.md#add-a-site), enable it, and put it in a site group.
-2. On **Settings → Push Syndication**, under **Site Groups**, tick the site groups to pull.
+1. [Add each feed as a site](setting-up-sites.md#add-a-site) and enable it. A new site starts in **Default Site Group**, so it is in a group already; change it if you want the feed pulled with other sites.
+2. On **Settings → Push Syndication**, under **Site Groups**, tick the site groups to pull. Being in a site group is not enough on its own: the group also has to be ticked here.
 3. Under **Pull Options**, set **Specify time interval in seconds**: how often each site is pulled. The default is 3600 (an hour), and the shortest allowed is 300 (five minutes).
 4. Choose **Pull Now** or **Save Changes**.
 
