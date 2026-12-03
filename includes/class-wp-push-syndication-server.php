@@ -77,6 +77,10 @@ class WP_Push_Syndication_Server {
 		// for many sites).
 		add_action( 'syn_refresh_pull_jobs', array( $this, 'refresh_pull_jobs' ) );
 
+		// Pulling a single site on demand.
+		add_filter( 'post_row_actions', array( $this, 'add_pull_now_row_action' ), 10, 2 );
+		add_action( 'admin_post_syndication_pull_site', array( $this, 'handle_pull_site_request' ) );
+		add_action( 'admin_notices', array( $this, 'display_pull_now_notice' ) );
 
 		$this->register_syndicate_actions();
 
@@ -212,6 +216,7 @@ class WP_Push_Syndication_Server {
 		add_action( 'syn_push_content', array( $this, 'push_content' ) );
 		add_action( 'syn_delete_content', array( $this, 'delete_content' ), 10, 2 );
 		add_action( 'syn_pull_content', array( $this, 'pull_content' ), 10, 1 );
+		add_action( 'syndication_pull_site', array( $this, 'pull_site_on_demand' ), 10, 1 );
 	}
 
 	public function add_new_columns( $columns ) {
@@ -253,6 +258,42 @@ class WP_Push_Syndication_Server {
 			default:
 				break;
 		}
+	}
+
+	/**
+	 * Add a "Pull now" link to published, enabled sites that can pull.
+	 *
+	 * @param array   $actions Row actions for the post.
+	 * @param WP_Post $post    Post for the current row.
+	 * @return array The row actions.
+	 */
+	public function add_pull_now_row_action( $actions, $post ) {
+		if ( 'syn_site' !== $post->post_type || ! $this->current_user_can_syndicate() ) {
+			return $actions;
+		}
+
+		if ( true !== $this->site_can_be_pulled( $post->ID ) ) {
+			return $actions;
+		}
+
+		$url = wp_nonce_url(
+			add_query_arg(
+				array(
+					'action'  => 'syndication_pull_site',
+					'site_id' => $post->ID,
+				),
+				admin_url( 'admin-post.php' )
+			),
+			'syndication_pull_site_' . $post->ID
+		);
+
+		$actions['syndication_pull_now'] = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( $url ),
+			esc_html__( 'Pull now', 'push-syndication' )
+		);
+
+		return $actions;
 	}
 
 	public function admin_init() {
@@ -1801,6 +1842,199 @@ class WP_Push_Syndication_Server {
 				array( array( $site->ID ) )
 			);
 		}
+	}
+
+	/**
+	 * Pull a site queued by a "Pull now" request, if it is still published.
+	 *
+	 * Only the on-demand hook is restricted this way; scheduled pulls and WP-CLI
+	 * keep their existing behavior. The current status is read from the database,
+	 * so unpublishing a site stops its queued pull.
+	 *
+	 * @param array $sites Site IDs, as queued by schedule_pull_site().
+	 * @return void
+	 */
+	public function pull_site_on_demand( $sites ) {
+		$sites = array_filter(
+			(array) $sites,
+			static function ( $site_id ) {
+				return 'publish' === get_post_status( $site_id );
+			}
+		);
+
+		// An empty array would make pull_content() fall back to every selected site.
+		if ( empty( $sites ) ) {
+			return;
+		}
+
+		$this->pull_content( $sites );
+	}
+
+	/**
+	 * Check whether a site has something an on-demand pull could fetch.
+	 *
+	 * Shared by the row action and the request handler, so a link only appears
+	 * for sites the handler would actually accept.
+	 *
+	 * @param int $site_id Site ID.
+	 * @return true|WP_Error True when the site can be pulled, or an error saying why not.
+	 */
+	private function site_can_be_pulled( $site_id ) {
+		$site = get_post( $site_id );
+
+		if ( ! $site || 'syn_site' !== $site->post_type ) {
+			return new WP_Error( 'syndication-invalid-site', __( 'That site could not be found.', 'push-syndication' ) );
+		}
+
+		if ( 'publish' !== $site->post_status ) {
+			return new WP_Error( 'syndication-site-not-published', __( 'Only published sites can be pulled.', 'push-syndication' ) );
+		}
+
+		if ( 'on' !== get_post_meta( $site_id, 'syn_site_enabled', true ) ) {
+			return new WP_Error( 'syndication-site-disabled', __( 'This site is disabled, so there is nothing to pull.', 'push-syndication' ) );
+		}
+
+		// Only transports with pull support have anything to fetch.
+		$transport_type = get_post_meta( $site_id, 'syn_transport_type', true );
+		$transports     = (array) $this->push_syndicate_transports;
+		if ( ! isset( $transports[ $transport_type ]['modes'] ) || ! in_array( 'pull', (array) $transports[ $transport_type ]['modes'], true ) ) {
+			return new WP_Error( 'syndication-site-not-pullable', __( 'This site cannot be pulled.', 'push-syndication' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Schedule one immediate pull for a site, without touching its recurring job.
+	 *
+	 * @param int $site_id Site ID.
+	 * @return true|WP_Error True when a pull was scheduled, or an error saying why not.
+	 */
+	public function schedule_pull_site( $site_id ) {
+		$site_id = absint( $site_id );
+
+		$can_pull = $this->site_can_be_pulled( $site_id );
+		if ( is_wp_error( $can_pull ) ) {
+			return $can_pull;
+		}
+
+		$args = array( array( $site_id ) );
+
+		// The manual event is on a different hook, so core's duplicate check
+		// would not see it when scheduling another one.
+		if ( wp_next_scheduled( 'syndication_pull_site', $args ) ) {
+			return new WP_Error( 'syndication-pull-already-scheduled', __( 'A pull for this site is already due to run.', 'push-syndication' ) );
+		}
+
+		// A recurring or retry pull that is already due would fetch the feed
+		// right away too. One that is still in the future is no reason to wait.
+		if ( $this->pull_site_is_due( $site_id ) ) {
+			return new WP_Error( 'syndication-pull-already-scheduled', __( 'A pull for this site is already due to run.', 'push-syndication' ) );
+		}
+
+		if ( ! wp_schedule_single_event( time() - 1, 'syndication_pull_site', $args ) ) {
+			return new WP_Error( 'syndication-pull-not-scheduled', __( 'The pull could not be scheduled.', 'push-syndication' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check whether a pull on the recurring hook is already due for a site.
+	 *
+	 * Automatic retries and jobs from before 2.3.0 carry the whole site post, so
+	 * an exact-argument lookup by ID would miss them.
+	 *
+	 * @param int $site_id Site ID.
+	 * @return bool Whether an event on syn_pull_content is due now for this site.
+	 */
+	private function pull_site_is_due( $site_id ) {
+		foreach ( (array) _get_cron_array() as $timestamp => $hooks ) {
+			if ( $timestamp > time() || empty( $hooks['syn_pull_content'] ) ) {
+				continue;
+			}
+
+			foreach ( $hooks['syn_pull_content'] as $event ) {
+				// The callback's arguments are one array of sites, as IDs or posts.
+				$args = isset( $event['args'][0] ) ? (array) $event['args'][0] : array();
+
+				foreach ( $args as $site ) {
+					if ( ( is_object( $site ) ? (int) $site->ID : (int) $site ) === $site_id ) {
+						return true;
+					}
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Handle a "Pull now" request from the Sites list.
+	 *
+	 * Schedules the pull, then redirects back to the list with a status for the notice.
+	 *
+	 * @return void
+	 */
+	public function handle_pull_site_request() {
+		if ( ! $this->current_user_can_syndicate() ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'push-syndication' ), '', array( 'response' => 403 ) );
+		}
+
+		$site_id = isset( $_GET['site_id'] ) ? absint( wp_unslash( $_GET['site_id'] ) ) : 0;
+		check_admin_referer( 'syndication_pull_site_' . $site_id );
+
+		$result = $this->schedule_pull_site( $site_id );
+		$status = is_wp_error( $result ) ? $result->get_error_code() : 'scheduled';
+
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'post_type'        => 'syn_site',
+					'syndication_pull' => $status,
+				),
+				admin_url( 'edit.php' )
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * Show the result of a "Pull now" request on the Sites list.
+	 *
+	 * @return void
+	 */
+	public function display_pull_now_notice() {
+		$screen = get_current_screen();
+		if ( ! $screen || 'edit-syn_site' !== $screen->id || ! $this->current_user_can_syndicate() ) {
+			return;
+		}
+
+		if ( empty( $_GET['syndication_pull'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status for display.
+			return;
+		}
+
+		$status = sanitize_key( wp_unslash( $_GET['syndication_pull'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only status for display.
+
+		$messages = array(
+			'scheduled'                          => array( 'notice-success', __( 'The pull has been scheduled. It will run on the next WP-Cron run.', 'push-syndication' ) ),
+			'syndication-pull-already-scheduled' => array( 'notice-info', __( 'A pull for this site is already due to run.', 'push-syndication' ) ),
+			'syndication-pull-not-scheduled'     => array( 'notice-error', __( 'The pull could not be scheduled.', 'push-syndication' ) ),
+			'syndication-invalid-site'           => array( 'notice-error', __( 'That site could not be found.', 'push-syndication' ) ),
+			'syndication-site-not-published'     => array( 'notice-error', __( 'Only published sites can be pulled.', 'push-syndication' ) ),
+			'syndication-site-disabled'          => array( 'notice-error', __( 'This site is disabled, so there is nothing to pull.', 'push-syndication' ) ),
+			'syndication-site-not-pullable'      => array( 'notice-error', __( 'This site cannot be pulled.', 'push-syndication' ) ),
+		);
+
+		if ( ! isset( $messages[ $status ] ) ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice %1$s is-dismissible"><p>%2$s</p></div>',
+			esc_attr( $messages[ $status ][0] ),
+			esc_html( $messages[ $status ][1] )
+		);
 	}
 
 	public function pull_get_selected_sites() {
