@@ -14,7 +14,9 @@ When you edit a post, the **Syndicate** box lists every site group. Tick the sit
 
 With more than five site groups, the box shows the first five and folds the rest under **Show N more site groups**. The fold stays open when one of the hidden site groups is ticked. **Select all** and **Clear all** tick or untick every site group at once. Nothing is pushed until you save.
 
-Only users with the syndication capability see the box and can change its site groups. That's `manage_options` by default; see [Security and credentials](security.md#who-can-do-what). Once a post has site groups, edits by any user who can edit the post are pushed.
+The post list of each of these post types has a **Site Groups** column, showing the site groups ticked for each post. It shows the ticked site groups, not whether each push succeeded: see [Logs and failures](logs-and-failures.md) for that.
+
+Only users with the syndication capability see the box and the column, and can change a post's site groups. That's `manage_options` by default; see [Security and credentials](security.md#who-can-do-what). Once a post has site groups, edits by any user who can edit the post are pushed.
 
 ## When posts are pushed
 

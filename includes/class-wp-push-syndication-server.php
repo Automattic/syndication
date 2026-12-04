@@ -285,6 +285,63 @@ class WP_Push_Syndication_Server {
 		// register settings.
 		register_setting( 'push_syndicate_settings', 'push_syndicate_settings', array( $this, 'push_syndicate_settings_validate' ) );
 		register_setting( 'push_syndicate_settings', 'push_syndication_max_pull_attempts', array( $this, 'validate_max_pull_attempts' ) );
+
+		foreach ( (array) $this->push_syndicate_settings['selected_post_types'] as $post_type ) {
+			add_filter( "manage_{$post_type}_posts_columns", array( $this, 'add_post_sitegroups_column' ) );
+			add_action( "manage_{$post_type}_posts_custom_column", array( $this, 'display_post_sitegroups_column' ), 10, 2 );
+		}
+	}
+
+	/**
+	 * Add a Site Groups column to the list of a post type that can be pushed.
+	 *
+	 * @param array $columns List table columns.
+	 * @return array Columns.
+	 */
+	public function add_post_sitegroups_column( $columns ) {
+		if ( $this->current_user_can_syndicate() ) {
+			$columns['syn_sitegroups'] = _x( 'Site Groups', 'column name', 'push-syndication' );
+		}
+		return $columns;
+	}
+
+	/**
+	 * Print the site groups ticked in a post's Syndicate meta box.
+	 *
+	 * @param string $column_name Column being displayed.
+	 * @param int    $post_id     Post ID.
+	 * @return void
+	 */
+	public function display_post_sitegroups_column( $column_name, $post_id ) {
+		if ( 'syn_sitegroups' !== $column_name ) {
+			return;
+		}
+
+		$slugs = get_post_meta( $post_id, '_syn_selected_sitegroups', true );
+		$names = array();
+		if ( ! empty( $slugs ) && is_array( $slugs ) ) {
+			// The same query on every row, so the term query cache answers all but the first.
+			$sitegroups = get_terms(
+				array(
+					'taxonomy'   => 'syn_sitegroup',
+					'hide_empty' => false,
+				)
+			);
+			if ( ! is_wp_error( $sitegroups ) ) {
+				foreach ( $sitegroups as $sitegroup ) {
+					if ( in_array( $sitegroup->slug, $slugs, true ) ) {
+						$names[] = $sitegroup->name;
+					}
+				}
+			}
+		}
+
+		if ( empty( $names ) ) {
+			echo '<span aria-hidden="true">&#8212;</span><span class="screen-reader-text">' . esc_html__( 'None', 'push-syndication' ) . '</span>';
+			return;
+		}
+
+		echo esc_html( implode( ', ', $names ) );
 	}
 
 	public function load_scripts_and_styles( $hook ) {
