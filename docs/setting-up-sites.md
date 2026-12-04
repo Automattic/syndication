@@ -47,7 +47,7 @@ Requests go through `wp_safe_remote_post()`, so a site on a private network addr
 
 ### WordPress.com REST
 
-Pushes posts to a WordPress.com site through the WordPress.com REST API (v1).
+Pushes posts to a WordPress.com site through the WordPress.com REST API (v1 for posts, v1.1 for media).
 
 - **Enter API Token:** an OAuth access token for the site. Stored encrypted, and left blank when you edit the site: leave it blank to keep the saved token.
 - **Enter Blog ID:** the WordPress.com site ID.
@@ -61,6 +61,8 @@ To get a token and blog ID:
 4. You're returned to the settings screen, which shows the access token, blog ID and blog URL. Copy them into the site's fields. The settings screen doesn't store the token itself.
 
 The connection test checks that the token is valid. It doesn't check that the token can write to the blog ID you entered, so check the blog ID carefully.
+
+To push featured images, the token needs permission to create posts and upload media to the site. WordPress.com downloads the image from your site, so the image's address has to be reachable from the internet.
 
 ### RSS
 

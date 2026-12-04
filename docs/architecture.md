@@ -49,7 +49,9 @@ Custom fields on posts on this site:
 | `_syn_old_sitegroups` | Pushed posts | The site groups at the last push, to work out which were unticked. |
 | `_syn_slave_post_states` | Pushed posts | The post's state on each site (below), with each remote copy's ID. |
 | `post_uniqueid` | Pushed posts | A unique ID used to [avoid loops](pushing.md#avoiding-loops). XML-RPC copies it to the remote copy. |
-| `_syn_push_thumb_{key}` | Pushed posts | For each site, the remote attachment ID of each featured image sent. |
+| `_syn_push_thumb_{key}` | Pushed posts | For each site, the remote attachment ID of each featured image sent over XML-RPC. |
+| `_syn_push_rest_thumb` | Pushed posts | For each WordPress.com site, the source attachment ID, remote media ID, remote post ID, blog ID, whether the featured image is attached, and whether a filter supplied the image. |
+| `_syn_push_rest_gallery` | Pushed posts | For each WordPress.com site, the blog ID and the remote media ID of each gallery image sent. |
 | `syn_source_url` | Remote copies made over XML-RPC | The source post's GUID. |
 | `syn_post_guid` | Pulled posts | The feed item's unique ID, used to find the post on later pulls. |
 | `syn_source_site_id` | Pulled posts | The ID of the site it was pulled from. |

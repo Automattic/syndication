@@ -58,20 +58,15 @@ add_filter(
 );
 ```
 
-Each field must hold an attachment ID, and Syndication must be active on the other site.
+Each field must hold an attachment ID, and Syndication must be active on the other site. This applies to the XML-RPC transport; WordPress.com REST sends only the core featured image.
 
 ## Send more to WordPress.com
 
-The WordPress.com REST transport sends a limited set of fields. To add more, filter the request body. This sends the post type and the featured image's address:
+The WordPress.com REST transport sends a limited set of fields. To add more, filter the request body. This sends the post type:
 
 ```php
 $syn_wpcom_body = function ( array $body, int $post_id ): array {
 	$body['type'] = get_post_type( $post_id );
-
-	$image = get_the_post_thumbnail_url( $post_id, 'full' );
-	if ( $image ) {
-		$body['featured_image'] = $image;
-	}
 
 	return $body;
 };
@@ -80,6 +75,8 @@ add_filter( 'syn_rest_push_filter_edit_post_body', $syn_wpcom_body, 10, 2 );
 ```
 
 Check the fields against the WordPress.com API documentation; WordPress.com ignores fields it doesn't recognize.
+
+Featured images are sent automatically, so this doesn't need to set `featured_image`. If you do set it, the value must be an attachment ID on the WordPress.com site, not an image address, and the automatic upload is skipped for that push.
 
 ## Give pulled posts an author
 
