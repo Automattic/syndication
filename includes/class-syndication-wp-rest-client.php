@@ -137,6 +137,11 @@ class Syndication_WP_REST_Client implements Syndication_Client {
 
 		$body = apply_filters( 'syn_rest_push_filter_new_post_body', $body, $post_ID );
 
+		$body = $this->sync_body_galleries( $post_ID, $body );
+		if ( is_wp_error( $body ) ) {
+			return $body;
+		}
+
 		// A featured image supplied by the filter is pushed as-is.
 		$sync_featured_image = ! is_array( $body ) || ! array_key_exists( 'featured_image', $body );
 
@@ -206,6 +211,11 @@ class Syndication_WP_REST_Client implements Syndication_Client {
 
 		$body = apply_filters( 'syn_rest_push_filter_edit_post_body', $body, $post_ID );
 
+		$body = $this->sync_body_galleries( $post_ID, $body );
+		if ( is_wp_error( $body ) ) {
+			return $body;
+		}
+
 		// A featured image supplied by the filter is pushed as-is.
 		$sync_featured_image = ! is_array( $body ) || ! array_key_exists( 'featured_image', $body );
 
@@ -247,6 +257,147 @@ class Syndication_WP_REST_Client implements Syndication_Client {
 	private function _prepare_terms( $terms ) {
 
 		return is_array( $terms ) ? implode( ',', $terms ) : '';
+	}
+
+	/**
+	 * Replace gallery image IDs in the request body with IDs on the remote site.
+	 *
+	 * The IDs have to be known before the post is sent, so a failed upload fails
+	 * the push and it is retried, as it is over XML-RPC.
+	 *
+	 * @param int   $post_ID The local post ID.
+	 * @param array $body    The request body.
+	 * @return array|WP_Error The body, or WP_Error if an image could not be uploaded.
+	 */
+	private function sync_body_galleries( $post_ID, $body ) {
+		if ( ! is_array( $body ) || empty( $body['content'] ) ) {
+			return $body;
+		}
+
+		$error   = null;
+		$content = preg_replace_callback(
+			'/' . get_shortcode_regex( array( 'gallery' ) ) . '/s',
+			function ( $matches ) use ( $post_ID, &$error ) {
+				// [[gallery]] is an escaped shortcode that is shown as text.
+				if ( $error || ( '[' === $matches[1] && ']' === $matches[6] ) ) {
+					return $matches[0];
+				}
+
+				$atts = shortcode_parse_atts( $matches[3] );
+				if ( empty( $atts['ids'] ) ) {
+					return $matches[0];
+				}
+
+				$remote_ids = array();
+				foreach ( wp_parse_id_list( $atts['ids'] ) as $source_id ) {
+					$remote_id = $this->sync_gallery_image( $post_ID, $source_id );
+
+					if ( is_wp_error( $remote_id ) ) {
+						$error = $remote_id;
+						return $matches[0];
+					}
+
+					if ( $remote_id ) {
+						$remote_ids[] = $remote_id;
+					}
+				}
+
+				// This site shows nothing here, and the old IDs could match other images on the remote.
+				if ( ! $remote_ids ) {
+					return $matches[1] . $matches[6];
+				}
+
+				// Read the attributes the way shortcode_parse_atts() does, so only the real ids is replaced.
+				$new_ids  = 'ids="' . implode( ',', $remote_ids ) . '"';
+				$new_atts = preg_replace_callback(
+					get_shortcode_atts_regex(),
+					function ( $att ) use ( $new_ids ) {
+						$name = implode( '', array_intersect_key( $att, array_flip( array( 1, 3, 5 ) ) ) );
+
+						return 'ids' === strtolower( $name ) ? $new_ids . substr( $att[0], strlen( rtrim( $att[0] ) ) ) : $att[0];
+					},
+					preg_replace( '/[\x{00a0}\x{200b}]+/u', ' ', $matches[3] )
+				);
+
+				return substr_replace( $matches[0], $new_atts, strlen( '[' . $matches[1] . $matches[2] ), strlen( $matches[3] ) );
+			},
+			$body['content']
+		);
+
+		if ( $error ) {
+			return $error;
+		}
+
+		// preg_replace_callback() returns null on failure, so keep the original content then.
+		if ( null !== $content ) {
+			$body['content'] = $content;
+		}
+
+		return $body;
+	}
+
+	/**
+	 * Get the remote ID of a gallery image, uploading it if this site doesn't have it yet.
+	 *
+	 * @param int $post_ID   The local post ID.
+	 * @param int $source_id The local attachment ID.
+	 * @return int|WP_Error The remote media ID, 0 if there is no local image, or WP_Error on failure.
+	 */
+	private function sync_gallery_image( $post_ID, $source_id ) {
+		$meta_key = '_syn_push_rest_gallery';
+		$by_site  = get_post_meta( $post_ID, $meta_key, true );
+		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+		$blog_id = (string) $this->blog_ID;
+
+		if ( ! is_array( $by_site ) ) {
+			$by_site = array();
+		}
+
+		$state = isset( $by_site[ $this->site_post_id ] ) ? $by_site[ $this->site_post_id ] : array();
+
+		// A media ID belongs to a blog, so changing destination needs new uploads.
+		if ( ! isset( $state['blog'] ) || $state['blog'] !== $blog_id ) {
+			$state = array(
+				'blog'  => $blog_id,
+				'media' => array(),
+			);
+		}
+
+		$image = wp_get_attachment_image_src( $source_id, 'full' );
+
+		// A deleted image is left out, and must not block every later push of the post.
+		if ( ! $image ) {
+			return 0;
+		}
+
+		if ( ! empty( $state['media'][ $source_id ] ) ) {
+			return (int) $state['media'][ $source_id ];
+		}
+
+		$attachment = get_post( $source_id );
+		$media_id   = $this->upload_media(
+			$image[0],
+			array_filter(
+				array(
+					'title'       => $attachment->post_title,
+					'caption'     => $attachment->post_excerpt,
+					'description' => $attachment->post_content,
+					'alt'         => (string) get_post_meta( $source_id, '_wp_attachment_image_alt', true ),
+				),
+				'strlen'
+			)
+		);
+
+		if ( is_wp_error( $media_id ) ) {
+			return $media_id;
+		}
+
+		// Saved after each upload, so a retry doesn't upload this image again.
+		$state['media'][ $source_id ]   = $media_id;
+		$by_site[ $this->site_post_id ] = $state;
+		update_post_meta( $post_ID, $meta_key, $by_site );
+
+		return $media_id;
 	}
 
 	/**
@@ -426,9 +577,17 @@ class Syndication_WP_REST_Client implements Syndication_Client {
 	 * publicly reachable.
 	 *
 	 * @param string $image_url URL of the image to upload.
+	 * @param array  $attrs     Optional. Image details: title, caption, description and alt.
 	 * @return int|WP_Error The remote media ID on success, WP_Error on failure.
 	 */
-	private function upload_media( $image_url ) {
+	private function upload_media( $image_url, $attrs = array() ) {
+		$body = array(
+			'media_urls' => array( $image_url ),
+		);
+		if ( $attrs ) {
+			$body['attrs'] = array( $attrs );
+		}
+
 		$response = wp_remote_post(
 			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
 			'https://public-api.wordpress.com/rest/v1.1/sites/' . $this->blog_ID . '/media/new',
@@ -439,9 +598,7 @@ class Syndication_WP_REST_Client implements Syndication_Client {
 					'authorization' => 'Bearer ' . $this->access_token,
 					'Content-Type'  => 'application/x-www-form-urlencoded',
 				),
-				'body'       => array(
-					'media_urls' => array( $image_url ),
-				),
+				'body'       => $body,
 			)
 		);
 
