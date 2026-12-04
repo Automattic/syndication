@@ -63,20 +63,20 @@ An XML site needs to know where each post is in the feed, and which elements hol
 - **Enter XPath to post root:** an XPath that matches each item in the feed, for example `//item`. Each match becomes one post.
 - **Enter post meta key for unique post identifier:** the custom field (from your mappings below) that holds each item's unique ID. If you leave it blank, map an element to the `post_guid` field instead. Items without a unique ID are skipped.
 - **Enter parent element for enclosures**, **Enter meta name for enclosures** and **Enclosure is an image file:** see [Enclosures](#enclosures).
-- **Select category/categories:** categories given to every pulled post.
+- **Select category/categories:** categories given to every pulled post. Hold Ctrl, or Command on a Mac, to select more than one.
 
 Under **XPath-to-Data Mapping**, add a row for each piece of data:
 
-- **XPath Expression:** where the value is. To set a fixed value instead, write `string(…)`: `string(News)` gives the value `News`.
+- **XPath expression:** where the value is. To set a fixed value instead, write `string(…)`: `string(News)` gives the value `News`.
 - **Item:** tick this when the XPath is relative to each item (the post root). Leave it unticked for a value from elsewhere in the feed, such as the channel title; that value is applied to every item.
-- **Enc.:** tick this for an enclosure field.
-- **Meta:** tick this to store the value in the custom field named in **Field in Post**.
-- **Tax:** tick this to add the values as terms in the taxonomy named in **Field in Post**. Every matching element becomes a term.
-- **Field in Post:** the post field, custom field or taxonomy the value goes into. With neither **Meta** nor **Tax** ticked, it's a post field such as `post_title`, `post_content`, `post_excerpt`, `post_date` or `post_author`.
+- **Enclosure:** tick this for an enclosure field.
+- **Meta:** tick this to store the value in the custom field named in **Field in post**.
+- **Taxonomy:** tick this to add the values as terms in the taxonomy named in **Field in post**. Every matching element becomes a term.
+- **Field in post:** the post field, custom field or taxonomy the value goes into. With neither **Meta** nor **Taxonomy** ticked, it's a post field such as `post_title`, `post_content`, `post_excerpt`, `post_date` or `post_author`.
 
 For example, for a feed of `<item>` elements:
 
-| XPath Expression | Item | Meta | Tax | Field in Post |
+| XPath expression | Item | Meta | Taxonomy | Field in post |
 | --- | --- | --- | --- | --- |
 | `title` | Yes | | | `post_title` |
 | `body` | Yes | | | `post_content` |
@@ -109,7 +109,7 @@ Every post pulled from an XML feed also gets these custom fields: `is_update` (t
 Enclosures are repeated elements inside each item, such as photos. To import them:
 
 1. Set **Enter parent element for enclosures** to an XPath, relative to each item, that matches each enclosure element.
-2. Add a mapping row for each enclosure field, with **Enc.** ticked and **Item** unticked. Its XPath is relative to the enclosure element.
+2. Add a mapping row for each enclosure field, with **Enclosure** ticked and **Item** unticked. Its XPath is relative to the enclosure element.
 3. Tick **Enclosure is an image file** if the enclosures are images. Each enclosure then always has `caption`, `credit`, `description`, `url`, `width`, `height` and `position` keys.
 
 Where the enclosures are stored depends on **Enter meta name for enclosures**:
