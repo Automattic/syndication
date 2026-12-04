@@ -24,6 +24,7 @@ Only enabled sites are pushed to or pulled from. The **Sites** list shows each s
 | Transport | Direction | Use it for |
 | --- | --- | --- |
 | [WordPress XML-RPC](#wordpress-xml-rpc) | Push | Self-hosted WordPress sites, including other sites on the same multisite network. |
+| [WordPress REST API](#wordpress-rest-api) | Push | Self-hosted WordPress sites, through the REST API built into WordPress. |
 | [WordPress.com REST](#wordpresscom-rest) | Push | Sites hosted on WordPress.com. |
 | [RSS](#rss) | Pull | Any RSS or Atom feed. |
 | [XML](#xml) | Pull | Any other XML feed, mapped onto posts with XPath. |
@@ -44,6 +45,21 @@ XML-RPC must be switched on at the other site. WordPress has it on by default, b
 The connection test logs in and asks for the site's post types, so it checks the address, the credentials and that XML-RPC is on.
 
 Requests go through `wp_safe_remote_post()`, so a site on a private network address or an unusual port is refused unless you allow it. See [Security and credentials](security.md#outbound-requests).
+
+### WordPress REST API
+
+Pushes posts to another WordPress site through its REST API (`/wp-json/wp/v2`). Nothing needs to be installed on the other site.
+
+- **Enter a valid site URL:** the other site's address, such as `https://example.com`. The plugin adds `/wp-json/wp/v2/` itself. An invalid URL isn't saved, and the site keeps its previous settings.
+- **Enter Username** and **Enter Application Password:** an account on the other site, and an [application password](https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/) created for it under **Users → Profile** there. The account's own password doesn't work. The password is stored encrypted, and the field is left blank when you edit the site: leave it blank to keep the saved password. If you change the address to another host, enter the password again: the saved one is dropped, so it's never sent to the new host.
+
+The address must start with `https://`, so the password is never sent in plain text: a plain `http://` address isn't saved, and pushes to one fail. For a development site, the [`syndication_core_rest_allow_http`](hooks.md#syndication_core_rest_allow_http) filter allows plain HTTP. Use the site's exact address: redirects aren't followed, because they could pass the password on, so a push to an address that redirects (for example from `example.com` to `www.example.com`) fails. WordPress also only offers application passwords on the other site when it's served over HTTPS, unless it's a local development site. The other site also needs pretty permalinks, so that `/wp-json/` works, and must not have the REST API blocked by a security plugin.
+
+The account needs to be able to create and publish posts of the types you push, and `manage_categories` to create categories and tags that don't exist there yet.
+
+The connection test asks the other site who the account is, so it checks the address, the credentials and that the REST API answers.
+
+Requests go through `wp_safe_remote_request()`, so a site on a private network address or an unusual port is refused unless you allow it. See [Security and credentials](security.md#outbound-requests).
 
 ### WordPress.com REST
 
