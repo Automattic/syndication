@@ -12,6 +12,8 @@ On **Settings → Push Syndication**, under **Post Types**, tick the post types 
 
 When you edit a post, the **Syndicate** box lists every site group. Tick the site groups the post should go to, and save. If the post was pushed to this site from another one over XML-RPC, the box also shows that site's host.
 
+With more than five site groups, the box shows the first five and folds the rest under **Show N more site groups**. The fold stays open when one of the hidden site groups is ticked. **Select all** and **Clear all** tick or untick every site group at once. Nothing is pushed until you save.
+
 Only users with the syndication capability see the box and can change its site groups. That's `manage_options` by default; see [Security and credentials](security.md#who-can-do-what). Once a post has site groups, edits by any user who can edit the post are pushed.
 
 ## When posts are pushed
