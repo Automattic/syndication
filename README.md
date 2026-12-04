@@ -64,7 +64,7 @@ Pushes and pulls run in WP-Cron, so make sure it's running.
 
 ### Which sites can I push to?
 
-WordPress sites with XML-RPC switched on, using a username and an application password, and WordPress.com sites, using an OAuth token. Featured images and galleries sent over XML-RPC need Syndication active on the receiving WordPress site. WordPress.com receives featured images without it. See [setting up sites](https://github.com/Automattic/syndication/blob/main/docs/setting-up-sites.md).
+WordPress sites with XML-RPC switched on, using a username and an application password, and WordPress.com sites, using an OAuth token. Featured images and galleries sent over XML-RPC need Syndication active on the receiving WordPress site. WordPress.com receives them without it. See [setting up sites](https://github.com/Automattic/syndication/blob/main/docs/setting-up-sites.md).
 
 ### Can I push to sites that aren't WordPress?
 
@@ -72,7 +72,7 @@ Not with the built-in transports. Developers can add their own; see [how Syndica
 
 ### What's sent with a pushed post?
 
-Over XML-RPC: the title, content, excerpt, status, password, date, post type, categories, tags, custom fields, featured image and gallery images. Over WordPress.com REST: the title, content, excerpt, status, password, date, categories, tags and featured image. Authors, slugs, custom fields and other taxonomies aren't sent. See [what gets sent](https://github.com/Automattic/syndication/blob/main/docs/pushing.md#what-gets-sent).
+Over XML-RPC: the title, content, excerpt, status, password, date, post type, categories, tags, custom fields, featured image and gallery images. Over WordPress.com REST: the title, content, excerpt, status, password, date, categories, tags, featured image and gallery images. Authors, slugs, custom fields and other taxonomies aren't sent. See [what gets sent](https://github.com/Automattic/syndication/blob/main/docs/pushing.md#what-gets-sent).
 
 ### Why are my drafts appearing on other sites?
 

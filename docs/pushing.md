@@ -74,7 +74,7 @@ Restoring a post from the trash doesn't recreate its remote copies until it's ne
 | Other taxonomies | No | No |
 | Custom fields | Yes, with exceptions (below) | No |
 | Featured image | Yes, if Syndication is active on the other site | Yes, uploaded to the site's media library |
-| Galleries | `[gallery ids="…"]` shortcodes, if Syndication is active on the other site | No |
+| Galleries | `[gallery ids="…"]` shortcodes, if Syndication is active on the other site | `[gallery ids="…"]` shortcodes, with images uploaded to the site's media library |
 | Slug, author, comment and ping status, parent, menu order, sticky, format | No | No |
 
 The remote copy's author is the account the site's credentials belong to.
@@ -107,6 +107,8 @@ Over XML-RPC, other image fields can be sent too, for example from a multiple fe
 
 For each `[gallery ids="…"]` shortcode in the content, the XML-RPC transport uploads each image to the other site and rewrites the IDs in the shortcode to match. Images are uploaded again on every push. A `[gallery]` without `ids`, and galleries made with the Gallery block, are sent as they are. If an image can't be uploaded, the push fails for that site and is retried next time.
 
+The WordPress.com REST transport handles the same shortcodes, including in content changed by a body filter. It uploads each image, with its title, caption, description and alternative text, to the site's media library. Each image is uploaded once for each post and site, so later changes to the image or its details aren't sent, and an image deleted on the other site isn't uploaded again. WordPress.com downloads the images from this site, so they must be reachable from the internet. If an image can't be uploaded, the push fails for that site. An ID with no image on this site is left out of the shortcode. If none of its IDs has an image, the shortcode is removed from the remote copy.
+
 ## Avoiding loops
 
 Two sites can push to each other. To stop a post going back to the site it came from, each pushed post carries a unique ID in its `post_uniqueid` custom field. Before a post's first push to a site, the plugin checks whether that site already has a post with the same ID and type. If it does, the post came from there, and it isn't pushed back.
@@ -122,6 +124,6 @@ Over XML-RPC, writing and reading that field needs an account that can publish p
 
 - Only categories and tags are sent. Custom taxonomies aren't.
 - WordPress.com REST sends no custom fields or post type.
-- WordPress.com has to be able to download the featured image from this site. If it can't, the post is still pushed, the image is skipped, and the error is logged.
+- WordPress.com has to be able to download images from this site. If it can't download the featured image, the post is still pushed, the image is skipped, and the error is logged. If it can't download a gallery image, the push fails.
 - A push goes site by site in one background run. With many sites, or slow ones, it can take a while.
 - If a site is in two of a post's site groups, the post is pushed to it twice in the same run. The second push updates the copy the first created.
