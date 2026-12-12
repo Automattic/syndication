@@ -8,6 +8,7 @@ What Syndication does, and how to install it, is covered in the [README](../READ
 - [Pushing posts](pushing.md): choosing where a post goes, when it's pushed, what each transport sends, updates, deletions, and loop prevention.
 - [Pulling feeds](pulling.md): scheduling pulls, how RSS and XML feed items become posts, mapping XML with XPath, and updating pulled posts.
 - [Logs and failures](logs-and-failures.md): the Logs screen, what's recorded, retries, and how failing sites are disabled.
+- [Notifications](notifications.md): email and Slack alerts for pushes and pulls, and how to add a channel.
 - [WP-CLI commands](wp-cli.md): every `wp syndication` command.
 
 ## Security and administration

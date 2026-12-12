@@ -37,6 +37,15 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 
 $GLOBALS['push_syndication_server'] = new WP_Push_Syndication_Server();
 
+// Create the notification service.
+require_once __DIR__ . '/includes/class-syndication-notification-result.php';
+require_once __DIR__ . '/includes/class-syndication-notification-event.php';
+require_once __DIR__ . '/includes/interface-syndication-notification-channel.php';
+require_once __DIR__ . '/includes/class-syndication-notification-channel-email.php';
+require_once __DIR__ . '/includes/class-syndication-notification-channel-slack.php';
+require_once __DIR__ . '/includes/class-syndication-notification-service.php';
+$GLOBALS['syndication_notification_service'] = new Syndication_Notification_Service();
+
 // Create the event counter.
 require __DIR__ . '/includes/class-syndication-event-counter.php';
 new Syndication_Event_Counter();
