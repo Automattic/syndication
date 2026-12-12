@@ -46,10 +46,20 @@ Each RSS or Atom item becomes a post like this:
 | Unique ID | The item's GUID. If it has none, SimplePie uses its link, its title or a hash of its content, so an item without a GUID whose content changes can be pulled again as a new post. |
 | Post type, status, comment status, ping status | The site's settings |
 | Categories | The item's categories, if **Select category status** is set to import them (below) |
+| Taxonomy | The taxonomy set in **Import categories as**, if any (below) |
 
 The item's author, enclosures and other elements aren't imported. To import more, use the [`syn_rss_pull_filter_post`](hooks.md#syn_rss_pull_filter_post) filter, which receives the SimplePie item.
 
-When categories are imported, each of the item's categories is matched by name: first to an existing category, then to an existing tag. A name that matches neither becomes a new category.
+When categories are imported, each of the item's categories is matched by name against terms that already exist: first a category, then a tag, then any other public taxonomy registered for the post type, checked alphabetically. A name that matches nothing becomes a new category.
+
+**Import categories as** changes that:
+
+- **Match existing terms automatically** (the default) uses the matching above. A site whose settings have never been saved does this too.
+- **A specific taxonomy** — a category, tag or custom taxonomy, including one added by another plugin — puts every feed category into that taxonomy, creating terms as needed and reusing ones that already exist there. Nothing is matched across taxonomies, so a feed category named after an existing tag, say, becomes a new term in the chosen taxonomy.
+
+Note that automatic matching now checks custom taxonomies as well. On a site that already has a term with a matching name in a custom taxonomy, a feed category that used to become a category is attached to that term instead, even if the setting has never been saved. If you need feed categories to stay in categories, choose **Category**; note that this turns off tag matching too.
+
+Only public taxonomies registered for the site's selected post type are offered. If the chosen taxonomy is no longer registered for that post type when a pull runs, the automatic matching is used instead.
 
 ## XML feeds
 

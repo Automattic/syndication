@@ -21,8 +21,16 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 	private $default_comment_status;
 	private $default_ping_status;
 	private $default_cat_status;
+	private $default_tax_import;
 
 	private $site_ID;
+
+	/**
+	 * Taxonomies matched in automatic mode, in the order they are checked.
+	 *
+	 * @var string[]|null
+	 */
+	private $match_taxonomies = null;
 
 	/**
 	 * The feed URL that was set, as SimplePie's own becomes that of any feed it discovers.
@@ -68,6 +76,7 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 		$this->default_comment_status = get_post_meta( $site_ID, 'syn_default_comment_status', true );
 		$this->default_ping_status    = get_post_meta( $site_ID, 'syn_default_ping_status', true );
 		$this->default_cat_status     = get_post_meta( $site_ID, 'syn_default_cat_status', true );
+		$this->default_tax_import     = get_post_meta( $site_ID, 'syn_default_tax_import', true );
 
 		add_action( 'syn_post_pull_new_post', array( __CLASS__, 'save_meta' ), 10, 5 );
 		add_action( 'syn_post_pull_new_post', array( __CLASS__, 'save_tax' ), 10, 5 );
@@ -206,6 +215,7 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 		$default_comment_status = get_post_meta( $site->ID, 'syn_default_comment_status', true );
 		$default_ping_status    = get_post_meta( $site->ID, 'syn_default_ping_status', true );
 		$default_cat_status     = get_post_meta( $site->ID, 'syn_default_cat_status', true );
+		$default_tax_import     = get_post_meta( $site->ID, 'syn_default_tax_import', true );
 
 		?>
 
@@ -278,6 +288,20 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 			<option value="no" <?php selected( 'no', $default_cat_status ); ?> ><?php echo esc_html__( 'Ignore categories', 'push-syndication' ); ?></option>
 			</select>
 		</p>
+		<p>
+			<label for="default_tax_import"><?php echo esc_html__( 'Import categories as', 'push-syndication' ); ?></label>
+		</p>
+		<p>
+			<select name="default_tax_import" id="default_tax_import">
+				<option value="" <?php selected( '', $default_tax_import ); ?> ><?php echo esc_html__( 'Match existing terms automatically', 'push-syndication' ); ?></option>
+				<?php foreach ( self::get_import_taxonomies( $default_post_type ? $default_post_type : 'post' ) as $taxonomy ) : ?>
+					<option value="<?php echo esc_attr( $taxonomy->name ); ?>" <?php selected( $taxonomy->name, $default_tax_import ); ?> ><?php echo esc_html( $taxonomy->labels->singular_name ); ?></option>
+				<?php endforeach; ?>
+			</select>
+		</p>
+		<p class="description">
+			<?php echo esc_html__( 'Automatic matching checks categories, tags and other public taxonomies, and creates a category when nothing matches. Choosing a taxonomy puts every feed category into it, creating terms as needed.', 'push-syndication' ); ?>
+		</p>
 
 		<?php
 
@@ -300,6 +324,16 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 		update_post_meta( $site_ID, 'syn_default_comment_status', isset( $_POST['default_comment_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_comment_status'] ) ) : '' );
 		update_post_meta( $site_ID, 'syn_default_ping_status', isset( $_POST['default_ping_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_ping_status'] ) ) : '' );
 		update_post_meta( $site_ID, 'syn_default_cat_status', isset( $_POST['default_cat_status'] ) ? sanitize_text_field( wp_unslash( $_POST['default_cat_status'] ) ) : '' );
+
+		$post_type = isset( $_POST['default_post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['default_post_type'] ) ) : get_post_meta( $site_ID, 'syn_default_post_type', true );
+		$tax_import = isset( $_POST['default_tax_import'] ) ? sanitize_key( wp_unslash( $_POST['default_tax_import'] ) ) : '';
+		if ( '' !== $tax_import && class_exists( 'WP_Push_Syndication_Server' ) ) {
+			if ( ! array_key_exists( $tax_import, self::get_import_taxonomies( $post_type ? $post_type : 'post' ) ) ) {
+				// Not a taxonomy this site can import into, so keep the automatic mapping.
+				$tax_import = '';
+			}
+		}
+		update_post_meta( $site_ID, 'syn_default_tax_import', $tax_import );
 		// phpcs:enable
 		return true;
 	}
@@ -352,6 +386,7 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 		$taxonomy = array(
 			'cats' => array(),
 			'tags' => array(),
+			'tax'  => array(),
 		);
 
 		foreach ( $this->get_items() as $item ) {
@@ -372,6 +407,11 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 				'post_category'  => $taxonomy['cats'],
 				'tags_input'     => $taxonomy['tags'],
 			);
+
+			// Custom taxonomy terms are assigned after the post is saved, by save_tax().
+			if ( ! empty( $taxonomy['tax'] ) ) {
+				$post['tax'] = $taxonomy['tax'];
+			}
 
 			// Without a date, leave it to WordPress: the current time for a new post,
 			// and the existing date for an update.
@@ -406,7 +446,7 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 	 * Set taxonomy terms from a feed item.
 	 *
 	 * @param SimplePie_Item $item The feed item.
-	 * @return array Array of category and tag IDs.
+	 * @return array Array of category, tag and custom taxonomy IDs.
 	 */
 	public function set_taxonomy( $item ) {
 		// SimplePie returns null, not an empty array, for an item with no categories.
@@ -414,32 +454,183 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 		$ids  = array(
 			'cats' => array(),
 			'tags' => array(),
+			'tax'  => array(),
 		);
 
+		$target = $this->get_import_taxonomy();
+
 		foreach ( $cats as $cat ) {
-			// checks if term exists.
-			if ( $result = get_term_by( 'name', $cat->term, 'category' ) ) {
-				if ( isset( $result->term_id ) ) {
-					$ids['cats'][] = $result->term_id;
+			$name = trim( (string) $cat->term );
+			if ( '' === $name ) {
+				continue;
+			}
+
+			if ( null !== $target ) {
+				$this->add_term_id( $ids, $target, $this->get_or_create_term_id( $name, $target ) );
+				continue;
+			}
+
+			// Match an existing category, then tag, then any other public taxonomy.
+			$matched = false;
+			foreach ( $this->get_match_taxonomies() as $taxonomy ) {
+				$term = get_term_by( 'name', $name, $taxonomy );
+				if ( ! $term instanceof WP_Term ) {
+					continue;
 				}
-			} elseif ( $result = get_term_by( 'name', $cat->term, 'post_tag' ) ) {
-				if ( isset( $result->term_id ) ) {
-					$ids['tags'][] = $result->term_id;
-				}
-			} else {
-				// creates if not.
-				$result = wp_insert_term( $cat->term, 'category' );
-				if ( ! is_wp_error( $result ) ) {
-					$ids['cats'][] = $result['term_id'];
-				} elseif ( 'term_exists' === $result->get_error_code() ) {
-					// Created since the lookup above; the error data is its ID.
-					$ids['cats'][] = (int) $result->get_error_data();
-				}
+
+				$this->add_term_id( $ids, $taxonomy, (int) $term->term_id );
+				$matched = true;
+				break;
+			}
+
+			if ( ! $matched ) {
+				// No term matched, so create a category, as the client has always done.
+				$this->add_term_id( $ids, 'category', $this->get_or_create_term_id( $name, 'category' ) );
 			}
 		}
 
 		// returns array ready for post creation.
 		return $ids;
+	}
+
+	/**
+	 * Get the taxonomy feed categories are imported into.
+	 *
+	 * An empty or invalid setting keeps the automatic mapping.
+	 *
+	 * @return string|null The taxonomy name, or null to match terms automatically.
+	 */
+	private function get_import_taxonomy() {
+		if ( ! is_string( $this->default_tax_import ) || '' === $this->default_tax_import ) {
+			return null;
+		}
+
+		$taxonomy = get_taxonomy( $this->default_tax_import );
+		if ( ! $taxonomy || empty( $taxonomy->public ) || 'post_format' === $taxonomy->name ) {
+			return null;
+		}
+
+		// The taxonomy has to be registered for the post type, or the terms go nowhere.
+		$post_type = $this->default_post_type ? $this->default_post_type : 'post';
+		if ( ! is_object_in_taxonomy( $post_type, $taxonomy->name ) ) {
+			return null;
+		}
+
+		return $taxonomy->name;
+	}
+
+	/**
+	 * Get the taxonomies checked in automatic mode, in order.
+	 *
+	 * Categories and tags are checked first, as they always have. Other public
+	 * taxonomies attached to the post type follow, alphabetically.
+	 *
+	 * @return string[] Taxonomy names.
+	 */
+	private function get_match_taxonomies() {
+		if ( null !== $this->match_taxonomies ) {
+			return $this->match_taxonomies;
+		}
+
+		$post_type = $this->default_post_type ? $this->default_post_type : 'post';
+		$attached  = get_object_taxonomies( $post_type );
+
+		// Category and tag were always checked, even when the post type doesn't
+		// register them, so existing sites keep their old matching order.
+		$ordered = array( 'category', 'post_tag' );
+		$others  = array_diff( $attached, $ordered );
+		sort( $others );
+
+		$taxonomies = array();
+		foreach ( array_merge( $ordered, $others ) as $name ) {
+			$taxonomy = get_taxonomy( $name );
+			if ( $taxonomy && ! empty( $taxonomy->public ) && 'post_format' !== $name ) {
+				$taxonomies[] = $name;
+			}
+		}
+
+		$this->match_taxonomies = $taxonomies;
+
+		return $this->match_taxonomies;
+	}
+
+	/**
+	 * Get a term's ID, creating the term if it doesn't exist.
+	 *
+	 * @param string $name     The term name.
+	 * @param string $taxonomy The taxonomy.
+	 * @return int The term ID, or 0 if it couldn't be found or created.
+	 */
+	private function get_or_create_term_id( $name, $taxonomy ) {
+		$term = get_term_by( 'name', $name, $taxonomy );
+		if ( $term instanceof WP_Term ) {
+			return (int) $term->term_id;
+		}
+
+		$result = wp_insert_term( $name, $taxonomy );
+		if ( ! is_wp_error( $result ) ) {
+			return (int) $result['term_id'];
+		}
+
+		// Created since the lookup above; the error data is its ID.
+		if ( 'term_exists' === $result->get_error_code() ) {
+			return (int) $result->get_error_data();
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Add a term ID to the taxonomy data being built for a post.
+	 *
+	 * Category and tag IDs stay in the fields wp_insert_post() understands.
+	 * Custom taxonomies are assigned after the post is saved.
+	 *
+	 * @param array  $ids      The taxonomy data. Passed by reference.
+	 * @param string $taxonomy The taxonomy.
+	 * @param int    $term_id  The term ID.
+	 */
+	private function add_term_id( array &$ids, $taxonomy, $term_id ) {
+		$term_id = (int) $term_id;
+		if ( ! $term_id ) {
+			return;
+		}
+
+		if ( 'category' === $taxonomy ) {
+			$ids['cats'][] = $term_id;
+		} elseif ( 'post_tag' === $taxonomy ) {
+			$ids['tags'][] = $term_id;
+		} else {
+			$ids['tax'][ $taxonomy ][] = $term_id;
+		}
+	}
+
+	/**
+	 * Get the public taxonomies feed categories can be imported into.
+	 *
+	 * @param string $post_type Optional. Only taxonomies registered for this post type. Default all pullable post types.
+	 * @return WP_Taxonomy[] Taxonomies keyed by name.
+	 */
+	public static function get_import_taxonomies( $post_type = '' ) {
+		$taxonomies = array();
+		$post_types = $post_type ? array( $post_type ) : WP_Push_Syndication_Server::get_pull_post_types();
+
+		foreach ( $post_types as $type ) {
+			foreach ( get_object_taxonomies( $type, 'objects' ) as $taxonomy ) {
+				if ( empty( $taxonomy->public ) || 'post_format' === $taxonomy->name ) {
+					continue;
+				}
+
+				$taxonomies[ $taxonomy->name ] = $taxonomy;
+			}
+		}
+
+		/**
+		 * Filters the taxonomies that RSS feed categories can be imported into.
+		 *
+		 * @param WP_Taxonomy[] $taxonomies Taxonomies keyed by name.
+		 */
+		return apply_filters( 'syndication_rss_import_taxonomies', $taxonomies );
 	}
 
 	/**
@@ -556,7 +747,18 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 			if ( ! taxonomy_exists( $tax_name ) ) {
 				continue;
 			}
-			wp_set_object_terms( $result, (string) $tax_value, $tax_name, true );
+			// An array holds term IDs, so keep numeric entries as integers:
+			// wp_set_object_terms() reads a numeric string as a term name in a
+			// non-hierarchical taxonomy. A string is a term name, as before.
+			$terms = is_array( $tax_value )
+				? array_map(
+					static function ( $term ) {
+						return is_numeric( $term ) ? (int) $term : $term;
+					},
+					$tax_value
+				)
+				: (string) $tax_value;
+			wp_set_object_terms( $result, $terms, $tax_name, true );
 		}
 	}
 
@@ -585,13 +787,24 @@ class Syndication_WP_RSS_Client extends SimplePie implements Syndication_Client 
 			if ( ! taxonomy_exists( $tax_name ) ) {
 				continue;
 			}
+			// An array holds term IDs, so keep numeric entries as integers:
+			// wp_set_object_terms() reads a numeric string as a term name in a
+			// non-hierarchical taxonomy. A string is a term name, as before.
+			$terms = is_array( $tax_value )
+				? array_map(
+					static function ( $term ) {
+						return is_numeric( $term ) ? (int) $term : $term;
+					},
+					$tax_value
+				)
+				: (string) $tax_value;
 			if ( ! in_array( $tax_name, $replace_tax_list ) ) {
 				// if we haven't processed this taxonomy before, replace any terms on the post with the first new one.
-				wp_set_object_terms( $result, (string) $tax_value, $tax_name );
+				wp_set_object_terms( $result, $terms, $tax_name );
 				$replace_tax_list[] = $tax_name;
 			} else {
 				// if we've already added one term for this taxonomy, append any others.
-				wp_set_object_terms( $result, (string) $tax_value, $tax_name, true );
+				wp_set_object_terms( $result, $terms, $tax_name, true );
 			}
 		}
 	}
