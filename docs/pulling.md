@@ -9,9 +9,9 @@ Pulling imports items from a feed into this site as posts, on a schedule. Each f
 3. Under **Pull Options**, set **Specify time interval in seconds**: how often each site is pulled. The default is 3600 (an hour), and the shortest allowed is 300 (five minutes).
 4. Choose **Pull Now** or **Save Changes**.
 
-Only the site groups ticked here are pulled on a schedule. A feed site in any other site group is never pulled automatically, though you can pull it with [WP-CLI](wp-cli.md#pulling).
+Only the site groups ticked here are pulled on a schedule. A feed site in any other site group is never pulled automatically, though you can pull it from the Sites list or with [WP-CLI](wp-cli.md#pulling).
 
-Each site gets its own WP-Cron event, repeating at the interval. Saving the settings reschedules every site's event to run straight away, which is all **Pull Now** does. Adding, editing or deleting a site, or creating or deleting a site group, reschedules them a minute later.
+Each site gets its own WP-Cron event, repeating at the interval. Saving the settings reschedules every site's event to run straight away, which is all the **Pull Now** button on this screen does. Adding, editing or deleting a site, or creating or deleting a site group, reschedules them a minute later.
 
 Pulls run in the background, so a pull starts on the next cron run after it's due. If you run WP-Cron from a system cron job, pulls happen on that schedule.
 
@@ -118,5 +118,7 @@ Where the enclosures are stored depends on **Enter meta name for enclosures**:
 - **Blank:** all of an item's enclosures are stored together, as one array, in its `enclosures` custom field.
 
 ## Pulling now
+
+On **Sites**, each published, enabled site whose transport can pull has a **Pull now** link. It queues one pull for that site and leaves the site's scheduled pull as it is. The pull runs on the next WP-Cron run, so the feed isn't fetched until then. If a pull for the site is already queued or due to run, the notice says so and nothing new is queued. A scheduled pull that is still in the future does not block it.
 
 To pull a site or a site group immediately, from the shell, use [`wp syndication pull_site` or `wp syndication pull_sitegroup`](wp-cli.md#pulling).
