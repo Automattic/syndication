@@ -171,6 +171,66 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * A site that hasn't picked a transport yet still gets the selector.
+	 */
+	public function test_new_site_offers_a_transport_selector(): void {
+		$this->server()->admin_init();
+
+		$xpath = $this->render(
+			function () {
+				$this->server()->add_site_settings_metabox( $this->site );
+			}
+		);
+
+		$this->assertSame( 1, $xpath->query( '//select[@name="transport_type"]' )->length, 'A new site cannot pick its transport.' );
+		$this->assertSame( 0, $xpath->query( '//input[@type="hidden"][@name="transport_type"]' )->length );
+	}
+
+	/**
+	 * An existing site shows its transport as text, not as a field that can be changed.
+	 */
+	public function test_existing_site_cannot_change_its_transport(): void {
+		$this->server()->admin_init();
+		update_post_meta( $this->site->ID, 'syn_transport_type', 'WP_XMLRPC' );
+
+		$xpath = $this->render(
+			function () {
+				$this->server()->add_site_settings_metabox( $this->site );
+			}
+		);
+
+		$this->assertSame( 0, $xpath->query( '//select[@name="transport_type"]' )->length, 'The transport is still shown as a select.' );
+		$this->assertSame( 0, $xpath->query( '//button[contains(normalize-space(), "Change transport")]' )->length, 'The change transport button is still shown.' );
+
+		$label = $xpath->query( '//p/strong' )->item( 0 );
+		$this->assertNotNull( $label );
+		$this->assertSame( 'WordPress XMLRPC (push)', $label->textContent );
+
+		// The saved transport is still posted back, so the rest of the site settings save.
+		$hidden = $xpath->query( '//input[@type="hidden"][@name="transport_type"]' )->item( 0 );
+		$this->assertNotNull( $hidden, 'The transport is not posted back.' );
+		$this->assertSame( 'WP_XMLRPC', $hidden->getAttribute( 'value' ) );
+	}
+
+	/**
+	 * A site whose transport is no longer registered still shows which one it uses.
+	 */
+	public function test_site_with_a_missing_transport_can_pick_a_new_one(): void {
+		$this->server()->admin_init();
+		update_post_meta( $this->site->ID, 'syn_transport_type', 'Removed' );
+
+		$xpath = $this->render(
+			function () {
+				$this->server()->add_site_settings_metabox( $this->site );
+			}
+		);
+
+		$this->assertSame( 1, $xpath->query( '//select[@name="transport_type"]' )->length, 'A site whose transport is gone cannot pick a new one.' );
+		$this->assertSame( 0, $xpath->query( '//input[@type="hidden"][@name="transport_type"]' )->length );
+		$this->assertSame( 1, $xpath->query( '//button[contains(normalize-space(), "Change transport")]' )->length );
+	}
+
+	/**
 	 * The XPath mappings are a table, with real buttons that say which mapping they delete.
 	 */
 	public function test_xml_mappings_are_a_table_with_buttons(): void {
