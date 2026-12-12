@@ -47,6 +47,9 @@ class WP_Push_Syndication_Server {
 		// defining sites.
 		add_action( 'save_post', array( $this, 'save_site_settings' ) );
 
+		// testing a site's XPath mappings before they are saved.
+		add_action( 'wp_ajax_syndication_test_xpath_mappings', array( $this, 'test_xpath_mappings' ) );
+
 		// loading necessary styles and scripts.
 		add_action( 'admin_enqueue_scripts', array( $this, 'load_scripts_and_styles' ) );
 
@@ -913,6 +916,42 @@ class WP_Push_Syndication_Server {
 		}
 
 		update_post_meta( $post_id, 'syn_site_enabled', $site_enabled );
+	}
+
+	/**
+	 * Preview a site's XPath mappings from the values in the site edit form.
+	 *
+	 * Nothing is saved or imported. The response carries the posts the submitted
+	 * mappings would produce, so they can be checked before the form is saved.
+	 *
+	 * @return void
+	 */
+	public function test_xpath_mappings() {
+		check_ajax_referer( 'syndication_test_xpath_mappings' );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by check_ajax_referer().
+		$site_id = isset( $_POST['site_id'] ) ? absint( $_POST['site_id'] ) : 0;
+
+		// Site settings only ever belong to a site, and only to a user who can syndicate.
+		if ( ! $site_id || 'syn_site' !== get_post_type( $site_id ) || ! current_user_can( 'edit_post', $site_id ) || ! $this->current_user_can_syndicate() ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to test mappings for this site.', 'push-syndication' ) ), 403 );
+		}
+
+		$transport_type = get_post_meta( $site_id, 'syn_transport_type', true );
+
+		if ( 'WP_XML' !== $transport_type ) {
+			wp_send_json_error( array( 'message' => __( 'This site does not use the XML transport.', 'push-syndication' ) ), 400 );
+		}
+
+		// preview_settings() sanitizes each posted value it uses.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Verified above, sanitized in preview_settings().
+		$preview = Syndication_WP_XML_Client::preview_settings( $site_id, $_POST );
+
+		if ( is_wp_error( $preview ) ) {
+			wp_send_json_error( array( 'message' => $preview->get_error_message() ), 400 );
+		}
+
+		wp_send_json_success( $preview );
 	}
 
 	public function push_syndicate_admin_messages( $messages ) {

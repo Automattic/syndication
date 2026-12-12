@@ -103,10 +103,15 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		$this->default_post_status    = get_post_meta( $site_ID, 'syn_default_post_status', true );
 		$this->default_comment_status = get_post_meta( $site_ID, 'syn_default_comment_status', true );
 		$this->default_ping_status    = get_post_meta( $site_ID, 'syn_default_ping_status', true );
-		$this->nodes_to_post          = get_post_meta( $site_ID, 'syn_node_config', false );
+		$this->nodes_to_post          = get_post_meta( $site_ID, 'syn_node_config', true );
 		$this->id_field               = get_post_meta( $site_ID, 'syn_id_field', true );
 		$this->enc_field              = get_post_meta( $site_ID, 'syn_enc_field', true );
 		$this->enc_is_photo           = get_post_meta( $site_ID, 'syn_enc_is_photo', true );
+
+		// A site with no saved node config gets '', which prepare_nodes() can't group.
+		if ( ! is_array( $this->nodes_to_post ) ) {
+			$this->nodes_to_post = array();
+		}
 
 		add_action( 'syn_post_pull_new_post', array( __CLASS__, 'save_meta' ), 10, 5 );
 		add_action( 'syn_post_pull_new_post', array( __CLASS__, 'save_tax' ), 10, 5 );
@@ -196,55 +201,8 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	 * @return  boolean true on success false on failure.
 	 */
 	public function get_posts( $args = array() ) {
-		// create $post with values from $this::node_to_post.
-		// create $post_meta with values from $this::node_to_meta.
-
-		// TODO: required fields for post.
-		// TODO: handle categories.
-
-		$abs_nodes       = array();
-		$item_nodes      = array();
-		$enc_nodes       = array();
-		$tax_nodes       = array();
-		$abs_post_fields = array();
-		$abs_meta_data   = array();
-		$abs_tax_data    = array();
-		$posts           = array();
-
-		$nodes     = $this->nodes_to_post[0];
-		$post_root = $nodes['post_root'];
-		unset( $nodes['post_root'] );
-
-		$namespace = isset( $nodes['namespace'] ) ? $nodes['namespace'] : null;
-		unset( $nodes['namespace'] );
-
-		$enc_parent = $nodes['enc_parent'];
-		unset( $nodes['enc_parent'] );
-
-		$enc_field = isset( $this->enc_field ) ? $this->enc_field : null;
-
-		$categories = (array) $nodes['categories'];
-		unset( $nodes['categories'] );
-
-		$enclosures_as_strings = isset( $nodes['enclosures_as_strings'] ) ? true : false;
-		unset( $nodes['enclosures_as_strings'] );
-
-		// TODO: add checkbox on feed config to allow enclosures to be saved as strings as SI does.
-		// TODO: add tags here and in feed set up UI.
-		foreach ( $nodes['nodes'] as $key => $storage_locations ) {
-			foreach ( $storage_locations as $storage_location ) {
-				$storage_location['xpath'] = $key;
-				if ( $storage_location['is_item'] ) {
-					$item_nodes[] = $storage_location;
-				} elseif ( $storage_location['is_photo'] ) {
-					$enc_nodes[] = $storage_location;
-				} elseif ( $storage_location['is_tax'] && $storage_location['is_item'] ) {
-					$tax_nodes[] = $storage_location;
-				} else {
-					$abs_nodes[] = $storage_location;
-				}
-			}
-		}
+		$nodes    = self::prepare_nodes( $this->nodes_to_post );
+		$settings = $this->get_mapping_settings();
 
 		$feed = $this->fetch_feed();
 
@@ -252,42 +210,32 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		// TODO: kill feed client if too many failures.
 		if ( is_wp_error( $feed ) ) {
 			// translators: 1: Feed URL, 2: Error message.
-			Syndication_Logger::log_post_error( $this->site_ID, $status = 'error', $message = sprintf( __( 'Could not reach feed at: %1$s | Error: %2$s', 'push-syndication' ), $this->feed_url, $feed->get_error_message() ), $log_time = null, $extra = array() );
+			Syndication_Logger::log_post_error( $this->site_ID, 'error', sprintf( __( 'Could not reach feed at: %1$s | Error: %2$s', 'push-syndication' ), $this->feed_url, $feed->get_error_message() ) );
 
 			// Track the event.
 			do_action( 'push_syndication_event', 'pull_failure', $this->site_ID );
 
 			return array();
-		} else {
-			$feed_size = strlen( $feed );
-			Syndication_Logger::log_post_info(
-				$this->site_ID, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
-				'fetch_feed',
-				sprintf(
-					/* translators: %s: Size of the fetched feed, in bytes. */
-					_n( 'fetched feed with %s byte', 'fetched feed with %s bytes', $feed_size, 'push-syndication' ),
-					number_format_i18n( $feed_size )
-				)
-			);
 		}
 
-		// Enable libxml to retrieve xml errors.
-		libxml_use_internal_errors( true );
+		$feed_size = strlen( $feed );
+		Syndication_Logger::log_post_info(
+			$this->site_ID, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+			'fetch_feed',
+			sprintf(
+				/* translators: %s: Size of the fetched feed, in bytes. */
+				_n( 'fetched feed with %s byte', 'fetched feed with %s bytes', $feed_size, 'push-syndication' ),
+				number_format_i18n( $feed_size )
+			)
+		);
 
-		/** @var SimpleXMLElement $xml */
-		$xml = simplexml_load_string( $feed, null, LIBXML_NONET, $namespace, false );
+		$xml = $this->parse_feed( $feed, $nodes['namespace'] );
 
-		if ( false === $xml ) {
-			$xml_errors = implode( '; ', array_map( 'trim', wp_list_pluck( libxml_get_errors(), 'message' ) ) );
-
-			// Clear libxml error buffer.
-			libxml_clear_errors();
-
+		if ( is_wp_error( $xml ) ) {
 			Syndication_Logger::log_post_error(
 				$this->site_ID, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
 				'error',
-				/* translators: 1: Feed URL, 2: Semicolon-separated list of XML parser errors. */
-				sprintf( __( 'Failed to parse feed at %1$s. Errors: %2$s', 'push-syndication' ), $this->feed_url, $xml_errors )
+				$xml->get_error_message()
 			);
 
 			// Track the event.
@@ -300,15 +248,145 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing hook and property names.
 		do_action( 'push_syndication_event', 'pull_success', $this->site_ID );
 
-		self::register_xpath_namespace( $xml, $namespace );
+		$mapped = $this->map_feed( $xml, $nodes, $settings );
+
+		// map_feed() logs why it stopped.
+		if ( is_wp_error( $mapped ) ) {
+			return array();
+		}
+
+		// translators: %d: Number of posts prepared for import.
+		Syndication_Logger::log_post_info( $this->site_ID, 'posts_received', sprintf( __( '%d posts were prepared', 'push-syndication' ), count( $mapped['posts'] ) ) );
+
+		return $mapped['posts'];
+	}
+
+	/**
+	 * Group a site's node mapping by where each matched value is written.
+	 *
+	 * @param array $node_config The site's syn_node_config value.
+	 * @return array {
+	 *     @type string|null $namespace  XML namespace, if the feed uses one.
+	 *     @type string      $post_root  XPath matching the elements that become posts.
+	 *     @type string      $enc_parent XPath to each item's enclosure parent, if any.
+	 *     @type array       $categories Local categories given to every post.
+	 *     @type array       $abs_nodes  Mappings evaluated against the whole feed.
+	 *     @type array       $item_nodes Mappings evaluated against each item.
+	 *     @type array       $enc_nodes  Mappings evaluated against each enclosure.
+	 * }
+	 */
+	private static function prepare_nodes( $node_config ) {
+		$node_config = is_array( $node_config ) ? $node_config : array();
+		$nodes       = isset( $node_config['nodes'] ) ? (array) $node_config['nodes'] : array();
+
+		$abs_nodes  = array();
+		$item_nodes = array();
+		$enc_nodes  = array();
+
+		// TODO: add checkbox on feed config to allow enclosures to be saved as strings as SI does.
+		// TODO: add tags here and in feed set up UI.
+		foreach ( $nodes as $xpath => $storage_locations ) {
+			foreach ( (array) $storage_locations as $storage_location ) {
+				$storage_location['xpath'] = $xpath;
+
+				// Taxonomy rows are applied inside the item loop, so only item,
+				// enclosure and feed-level destinations are grouped here.
+				if ( ! empty( $storage_location['is_item'] ) ) {
+					$item_nodes[] = $storage_location;
+				} elseif ( ! empty( $storage_location['is_photo'] ) ) {
+					$enc_nodes[] = $storage_location;
+				} else {
+					$abs_nodes[] = $storage_location;
+				}
+			}
+		}
+
+		return array(
+			'namespace'  => isset( $node_config['namespace'] ) ? $node_config['namespace'] : null,
+			'post_root'  => isset( $node_config['post_root'] ) ? (string) $node_config['post_root'] : '',
+			'enc_parent' => isset( $node_config['enc_parent'] ) ? (string) $node_config['enc_parent'] : '',
+			'categories' => isset( $node_config['categories'] ) ? (array) $node_config['categories'] : array(),
+			'abs_nodes'  => $abs_nodes,
+			'item_nodes' => $item_nodes,
+			'enc_nodes'  => $enc_nodes,
+		);
+	}
+
+	/**
+	 * Values the mapping applies to every post.
+	 *
+	 * @return array
+	 */
+	private function get_mapping_settings() {
+		return array(
+			'default_post_type'      => $this->default_post_type,
+			'default_post_status'    => $this->default_post_status,
+			'default_comment_status' => $this->default_comment_status,
+			'default_ping_status'    => $this->default_ping_status,
+			'id_field'               => $this->id_field,
+			'enc_field'              => $this->enc_field,
+			'enc_is_photo'           => $this->enc_is_photo,
+		);
+	}
+
+	/**
+	 * Parse a feed body.
+	 *
+	 * @param string      $feed          The feed body.
+	 * @param string|null $xml_namespace The site's XML namespace, if any.
+	 * @return SimpleXMLElement|WP_Error The parsed feed, or an error naming the parser problems.
+	 */
+	private function parse_feed( $feed, $xml_namespace ) {
+		// Enable libxml to retrieve xml errors. It stays on for the request:
+		// SimpleXML::xpath() raises a PHP warning for an invalid expression otherwise.
+		libxml_use_internal_errors( true );
+
+		/** @var SimpleXMLElement $xml */
+		$xml = simplexml_load_string( $feed, null, LIBXML_NONET, (string) $xml_namespace, false );
+
+		if ( false === $xml ) {
+			$xml_errors = implode( '; ', array_map( 'trim', wp_list_pluck( libxml_get_errors(), 'message' ) ) );
+
+			// Clear libxml error buffer.
+			libxml_clear_errors();
+
+			return new WP_Error(
+				'syndication-parse-failure',
+				/* translators: 1: Feed URL, 2: Semicolon-separated list of XML parser errors. */
+				sprintf( __( 'Failed to parse feed at %1$s. Errors: %2$s', 'push-syndication' ), $this->feed_url, $xml_errors )
+			);
+		}
+
+		return $xml;
+	}
+
+	/**
+	 * Map the items of a parsed feed to post data.
+	 *
+	 * @param SimpleXMLElement $xml      The parsed feed.
+	 * @param array            $nodes    Node config grouped by prepare_nodes().
+	 * @param array            $settings Values every post starts from, from get_mapping_settings().
+	 * @param int              $limit    Maximum number of items to map. 0 maps every item.
+	 * @param bool             $log      Whether to write to the syndication log.
+	 * @return array|WP_Error {
+	 *     @type array $posts      Post data, one entry per mapped item.
+	 *     @type int   $item_count Number of items the post root matched.
+	 * } Or an error saying why mapping stopped.
+	 */
+	private function map_feed( $xml, $nodes, $settings, $limit = 0, $log = true ) {
+		$abs_post_fields = array();
+		$abs_meta_data   = array();
+		$abs_tax_data    = array();
+		$posts           = array();
+
+		self::register_xpath_namespace( $xml, $nodes['namespace'] );
 
 		// TODO: handle constant strings in XML.
-		foreach ( $abs_nodes as $abs_node ) {
+		foreach ( $nodes['abs_nodes'] as $abs_node ) {
 			$values = self::evaluate_xpath( $xml, $abs_node['xpath'] );
 
 			if ( false === $values ) {
-				$this->log_invalid_xpath( $abs_node['xpath'] );
-				return array();
+				return $this->mapping_error( $abs_node['xpath'], $log );
 			}
 
 			// A field the feed doesn't supply is left unset rather than blank.
@@ -316,9 +394,9 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 				continue;
 			}
 
-			if ( $abs_node['is_meta'] ) {
+			if ( ! empty( $abs_node['is_meta'] ) ) {
 				$abs_meta_data[ $abs_node['field'] ] = $values[0];
-			} elseif ( $abs_node['is_tax'] ) {
+			} elseif ( ! empty( $abs_node['is_tax'] ) ) {
 				$abs_tax_data[ $abs_node['field'] ] = $values;
 			} else {
 				$abs_post_fields[ $abs_node['field'] ] = $values[0];
@@ -326,65 +404,81 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		}
 
 		$post_position = 0;
-		$items         = $xml->xpath( $post_root );
+		$items         = $xml->xpath( $nodes['post_root'] );
 
 		if ( empty( $items ) ) {
-			Syndication_Logger::log_post_error(
-				$this->site_ID, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
-				'error',
+			$message = sprintf(
 				/* translators: %s: XPath expression used to locate the post root. */
-				sprintf( __( 'No post nodes found using XPath "%s" in feed', 'push-syndication' ), $post_root )
+				__( 'No post nodes found using XPath "%s" in feed', 'push-syndication' ),
+				$nodes['post_root']
 			);
-			return array();
-		} else {
+
+			if ( $log ) {
+				Syndication_Logger::log_post_error(
+					$this->site_ID, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+					'error',
+					$message
+				);
+			}
+
+			return new WP_Error( 'syndication-no-post-nodes', $message );
+		}
+
+		if ( $log ) {
 			// translators: %d: Number of items found in the feed.
-			Syndication_Logger::log_post_info( $this->site_ID, $status = 'simplexml_load_string', $message = sprintf( __( 'parsed feed, received %d items', 'push-syndication' ), count( $items ) ), $log_time = null, $extra = array() );
+			Syndication_Logger::log_post_info(
+				$this->site_ID, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+				'simplexml_load_string',
+				sprintf( __( 'parsed feed, received %d items', 'push-syndication' ), count( $items ) )
+			);
 		}
 
 		foreach ( $items as $item ) {
-			self::register_xpath_namespace( $item, $namespace );
+			// The tester only shows the first few items.
+			if ( $limit > 0 && $post_position >= $limit ) {
+				break;
+			}
+
+			self::register_xpath_namespace( $item, $nodes['namespace'] );
 
 			$item_fields            = array();
-			$enclosures             = array();
 			$meta_data              = array();
 			$meta_data['is_update'] = current_time( 'mysql' );
 			$tax_data               = array();
 
-			$item_fields['post_type'] = $this->default_post_type;
+			$item_fields['post_type'] = $settings['default_post_type'];
 
 			// Pulled posts used to be force-published, so a site with no saved status keeps publishing.
-			$item_fields['post_status'] = empty( $this->default_post_status ) ? 'publish' : $this->default_post_status;
+			$item_fields['post_status'] = empty( $settings['default_post_status'] ) ? 'publish' : $settings['default_post_status'];
 
 			// An empty value would close comments and pings on update, so only pass saved settings.
 			$item_fields += array_filter(
 				array(
-					'comment_status' => $this->default_comment_status,
-					'ping_status'    => $this->default_ping_status,
+					'comment_status' => $settings['default_comment_status'],
+					'ping_status'    => $settings['default_ping_status'],
 				)
 			);
 
 			// save photos as enclosures in meta.
-			if ( ( isset( $enc_parent ) && strlen( $enc_parent ) ) && ! empty( $enc_nodes ) ) {
-				$feed_enclosures = $item->xpath( $enc_parent );
+			if ( ( isset( $nodes['enc_parent'] ) && strlen( $nodes['enc_parent'] ) ) && ! empty( $nodes['enc_nodes'] ) ) {
+				$feed_enclosures = $item->xpath( $nodes['enc_parent'] );
 
 				if ( false === $feed_enclosures ) {
-					$this->log_invalid_xpath( $enc_parent );
-					return array();
+					return $this->mapping_error( $nodes['enc_parent'], $log );
 				}
 
-				$meta_data['enclosures'] = $this->get_encs( $feed_enclosures, $enc_nodes, $namespace );
+				$meta_data['enclosures'] = $this->get_encs( $feed_enclosures, $nodes['enc_nodes'], $nodes['namespace'], $settings['enc_is_photo'], $log );
 
-				if ( false === $meta_data['enclosures'] ) {
-					return array();
+				if ( is_wp_error( $meta_data['enclosures'] ) ) {
+					return $meta_data['enclosures'];
 				}
 			}
 
-			foreach ( $item_nodes as $save_location ) {
+			foreach ( $nodes['item_nodes'] as $save_location ) {
 				$values = self::evaluate_xpath( $item, $save_location['xpath'] );
 
 				if ( false === $values ) {
-					$this->log_invalid_xpath( $save_location['xpath'] );
-					return array();
+					return $this->mapping_error( $save_location['xpath'], $log );
 				}
 
 				// A field this item doesn't supply is left unset rather than blank.
@@ -392,10 +486,10 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 					continue;
 				}
 
-				if ( isset( $save_location['is_meta'] ) && $save_location['is_meta'] ) {
+				if ( ! empty( $save_location['is_meta'] ) ) {
 					// Return a string if there's only a single value.
 					$meta_data[ $save_location['field'] ] = 1 === count( $values ) ? $values[0] : $values;
-				} elseif ( isset( $save_location['is_tax'] ) && $save_location['is_tax'] ) {
+				} elseif ( ! empty( $save_location['is_tax'] ) ) {
 					// For some taxonomies, multiple values may be supplied in the field.
 					$tax_data[ $save_location['field'] ] = $values;
 				} else {
@@ -409,8 +503,8 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			$meta_data = array_merge( $meta_data, $abs_meta_data );
 			$tax_data  = array_merge( $tax_data, $abs_tax_data );
 
-			if ( ! empty( $enc_field ) ) {
-				$meta_data['enc_field'] = $enc_field;
+			if ( ! empty( $settings['enc_field'] ) ) {
+				$meta_data['enc_field'] = $settings['enc_field'];
 			}
 
 			if ( ! isset( $meta_data['position'] ) ) {
@@ -423,20 +517,39 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 				$item_fields['tax'] = $tax_data;
 			}
 
-			$item_fields['post_category'] = $categories;
+			$item_fields['post_category'] = $nodes['categories'];
 
-			if ( ! empty( $meta_data[ $this->id_field ] ) ) {
-				$item_fields['post_guid'] = $meta_data[ $this->id_field ];
+			if ( ! empty( $meta_data[ $settings['id_field'] ] ) ) {
+				$item_fields['post_guid'] = $meta_data[ $settings['id_field'] ];
 			}
 
 			$posts[] = $item_fields;
 			++$post_position;
 		}
 
-		// translators: %d: Number of posts prepared for import.
-		Syndication_Logger::log_post_info( $this->site_ID, $status = 'posts_received', $message = sprintf( __( '%d posts were prepared', 'push-syndication' ), count( $posts ) ), $log_time = null, $extra = array() );
+		return array(
+			'posts'      => $posts,
+			'item_count' => count( $items ),
+		);
+	}
 
-		return $posts;
+	/**
+	 * Build the error for a mapping whose XPath can't be evaluated.
+	 *
+	 * @param string $xpath The XPath expression.
+	 * @param bool   $log   Whether to write it to the syndication log.
+	 * @return WP_Error
+	 */
+	private function mapping_error( $xpath, $log = true ) {
+		// translators: %s: XPath expression from the site's node mapping.
+		$message = sprintf( __( 'Invalid XPath expression "%s" in the node mapping', 'push-syndication' ), $xpath );
+
+		if ( $log ) {
+			// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
+			Syndication_Logger::log_post_error( $this->site_ID, 'error', $message );
+		}
+
+		return new WP_Error( 'syndication-invalid-xpath', $message );
 	}
 
 	/**
@@ -445,14 +558,16 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	 * @param array       $feed_enclosures Optional.
 	 * @param array       $enc_nodes       Optional.
 	 * @param string|null $xml_namespace   Optional. The site's XML namespace.
-	 * @return array|false The list of enclosures in the feed, or false if an XPath expression is invalid.
+	 * @param mixed       $enc_is_photo    Optional. Whether the enclosures are image files.
+	 * @param bool        $log             Optional. Whether to write to the syndication log.
+	 * @return array|WP_Error The list of enclosures in the feed, or an error if an XPath expression is invalid.
 	 */
-	private function get_encs( $feed_enclosures = array(), $enc_nodes = array(), $xml_namespace = null ) {
+	private function get_encs( $feed_enclosures = array(), $enc_nodes = array(), $xml_namespace = null, $enc_is_photo = null, $log = true ) {
 		$enclosures = array();
 		foreach ( $feed_enclosures as $count => $enc ) {
 			self::register_xpath_namespace( $enc, $xml_namespace );
 
-			if ( isset( $this->enc_is_photo ) && 1 == $this->enc_is_photo ) {
+			if ( isset( $enc_is_photo ) && 1 == $enc_is_photo ) {
 				$enc_array = array(
 					'caption'     => '',
 					'credit'      => '',
@@ -470,8 +585,7 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 				$enc_value = self::evaluate_xpath( $enc, $post_value['xpath'] );
 
 				if ( false === $enc_value ) {
-					$this->log_invalid_xpath( $post_value['xpath'] );
-					return false;
+					return $this->mapping_error( $post_value['xpath'], $log );
 				}
 
 				$enc_array[ $post_value['field'] ] = esc_attr( empty( $enc_value ) ? '' : $enc_value[0] );
@@ -504,19 +618,6 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		$values = $context->xpath( stripslashes( $xpath ) );
 
 		return false === $values ? false : array_map( 'strval', $values );
-	}
-
-	/**
-	 * Log an XPath expression in the node mapping that couldn't be evaluated.
-	 *
-	 * @param string $xpath The invalid XPath expression.
-	 */
-	private function log_invalid_xpath( $xpath ) {
-		// translators: %s: XPath expression from the site's node mapping.
-		$message = sprintf( __( 'Invalid XPath expression "%s" in the node mapping', 'push-syndication' ), $xpath );
-
-		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Existing property name.
-		Syndication_Logger::log_post_error( $this->site_ID, 'error', $message );
 	}
 
 	/**
@@ -822,6 +923,36 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			<button type="button" class="button syn-pull-xpath-add-new"><?php esc_html_e( 'Add new', 'push-syndication' ); ?></button>
 		</p>
 
+		<?php
+		// Strings the tester's script uses, translated here so each can carry a translators comment.
+		$test_strings = array(
+			/* translators: %s: Position of the item in the feed, starting at 1. */
+			'item'     => __( 'Item %s', 'push-syndication' ),
+			/* translators: 1: Number of items shown, 2: Number of items the post root matched. */
+			'summary'  => __( 'Showing %1$s of %2$s items.', 'push-syndication' ),
+			/* translators: %s: Comma-separated list of field and meta key names. */
+			'rejected' => __( 'These mappings would not be saved: %s', 'push-syndication' ),
+			'failed'   => __( 'The mappings could not be tested.', 'push-syndication' ),
+		);
+		?>
+
+		<h3><?php esc_html_e( 'Test the mappings', 'push-syndication' ); ?></h3>
+		<p class="description" id="syn-xpath-test-description">
+			<?php esc_html_e( 'Fetch the feed and show what the settings above would produce. Nothing is saved or imported.', 'push-syndication' ); ?>
+		</p>
+		<p>
+			<button type="button" class="button syn-xpath-test-mappings"
+				data-action="syndication_test_xpath_mappings"
+				data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>"
+				data-site="<?php echo esc_attr( $site->ID ); ?>"
+				data-nonce="<?php echo esc_attr( wp_create_nonce( 'syndication_test_xpath_mappings' ) ); ?>"
+				aria-describedby="syn-xpath-test-description">
+				<?php esc_html_e( 'Test mappings', 'push-syndication' ); ?>
+			</button>
+			<span class="spinner syn-xpath-test-spinner"></span>
+		</p>
+		<div class="syn-xpath-test-results" id="syn-xpath-test-results" role="region" aria-label="<?php esc_attr_e( 'Mapping test results', 'push-syndication' ); ?>"></div>
+
 		<script>
 			jQuery( function ( $ ) {
 				var $rows = $( '.syn-xml-client-xpath-table tbody' ),
@@ -871,6 +1002,115 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 					$row.find( 'input' ).first().trigger( 'focus' );
 					wp.a11y.speak( '<?php echo esc_js( __( 'Mapping added.', 'push-syndication' ) ); ?>' );
 				} );
+
+				var testStrings = {
+					item: '<?php echo esc_js( $test_strings['item'] ); ?>',
+					summary: '<?php echo esc_js( $test_strings['summary'] ); ?>',
+					rejected: '<?php echo esc_js( $test_strings['rejected'] ); ?>',
+					failed: '<?php echo esc_js( $test_strings['failed'] ); ?>'
+				};
+
+				var $results = $( '#syn-xpath-test-results' );
+
+				function testValue( value ) {
+					if ( Array.isArray( value ) ) {
+						return value.map( function ( inner ) {
+							return inner && 'object' === typeof inner ? JSON.stringify( inner ) : String( inner );
+						} ).join( ', ' );
+					}
+					if ( value && 'object' === typeof value ) {
+						return JSON.stringify( value );
+					}
+					return String( value );
+				}
+
+				function testRow( field, value ) {
+					return $( '<tr>' ).append(
+						$( '<th>' ).attr( 'scope', 'row' ).text( field ),
+						$( '<td>' ).text( testValue( value ) )
+					);
+				}
+
+				// Values arrive from the feed, so every one of them is inserted as text.
+				function testTable( label, item ) {
+					var $table = $( '<table>' ).addClass( 'widefat striped' ),
+						$body = $( '<tbody>' );
+
+					$.each( item, function ( field, value ) {
+						if ( 'postmeta' === field || 'tax' === field ) {
+							$.each( value, function ( key, inner ) {
+								$body.append( testRow( field + ': ' + key, inner ) );
+							} );
+						} else {
+							$body.append( testRow( field, value ) );
+						}
+					} );
+
+					return $( '<div>' ).append( $( '<h4>' ).text( label ), $table.append( $body ) );
+				}
+
+				function testNotice( type, message ) {
+					return $( '<div>' ).addClass( 'notice notice-' + type + ' inline' ).append( $( '<p>' ).text( message ) );
+				}
+
+				function showTestError( message ) {
+					$results.empty().append( testNotice( 'error', message ) );
+					wp.a11y.speak( message );
+				}
+
+				$( '.syn-xpath-test-mappings' ).on( 'click', function () {
+					var $button = $( this ),
+						$spinner = $button.next( '.syn-xpath-test-spinner' ),
+						$form = $( '#post' ),
+						payload = $form.length ? $form.serialize() : '';
+
+					$spinner.addClass( 'is-active' );
+					$button.prop( 'disabled', true );
+					$results.empty();
+
+					// The posted form carries the values on screen, saved or not.
+					payload += ( payload ? '&' : '' ) + $.param( {
+						action: $button.data( 'action' ),
+						_ajax_nonce: $button.data( 'nonce' ),
+						site_id: $button.data( 'site' )
+					} );
+
+					$.post( $button.data( 'ajaxUrl' ), payload )
+						.done( function ( response ) {
+							var summary;
+
+							if ( ! response || ! response.success ) {
+								showTestError( response && response.data && response.data.message ? response.data.message : testStrings.failed );
+								return;
+							}
+
+							summary = testStrings.summary
+								.replace( '%1$s', response.data.items.length )
+								.replace( '%2$s', response.data.item_count );
+
+							$results.append( $( '<p>' ).text( summary ) );
+
+							if ( response.data.rejected_keys.length ) {
+								$results.append( testNotice( 'warning', testStrings.rejected.replace( '%s', response.data.rejected_keys.join( ', ' ) ) ) );
+							}
+
+							$.each( response.data.items, function ( index, item ) {
+								$results.append( testTable( testStrings.item.replace( '%s', index + 1 ), item ) );
+							} );
+
+							wp.a11y.speak( summary );
+						} )
+						.fail( function ( xhr ) {
+							var response = xhr.responseJSON;
+
+							// Errors that stop the test come back with a message and a failure status.
+							showTestError( response && response.data && response.data.message ? response.data.message : testStrings.failed );
+						} )
+						.always( function () {
+							$spinner.removeClass( 'is-active' );
+							$button.prop( 'disabled', false );
+						} );
+				} );
 			} );
 		</script>
 
@@ -913,65 +1153,15 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		// Fields that the config names but pulled data may not be written to.
 		$rejected_keys = array();
 
-		$enc_field = isset( $_POST['enc_field'] ) ? sanitize_text_field( wp_unslash( $_POST['enc_field'] ) ) : '';
-		if ( '' !== $enc_field && ! self::is_allowed_meta_key( $enc_field ) ) {
-			$rejected_keys[] = $enc_field;
-			$enc_field       = '';
-		}
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in sanitize_enc_field().
+		$enc_field = isset( $_POST['enc_field'] ) ? self::sanitize_enc_field( $_POST['enc_field'], $rejected_keys ) : '';
 		update_post_meta( $site_ID, 'syn_enc_field', $enc_field );
 		update_post_meta( $site_ID, 'syn_enc_is_photo', isset( $_POST['enc_is_photo'] ) ? sanitize_text_field( wp_unslash( $_POST['enc_is_photo'] ) ) : null );
 
-		// Each row is sanitized field by field below.
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$node_changes = isset( $_POST['node'] ) && is_array( $_POST['node'] ) ? wp_unslash( $_POST['node'] ) : array();
-		$node_config  = array();
-		$custom_nodes = array();
-		if ( ! empty( $node_changes ) ) {
-			foreach ( $node_changes as $row ) {
-				$row_data = array();
+		$prepared      = self::prepare_node_config( $_POST );
+		$rejected_keys = array_merge( $rejected_keys, $prepared['rejected_keys'] );
 
-				// if no new has been added to the empty row at the end, ignore it.
-				if ( ! empty( $row['xpath'] ) ) {
-					foreach ( array( 'is_item', 'is_meta', 'is_tax', 'is_photo' ) as $field ) {
-						$row_data[ $field ] = isset( $row[ $field ] ) && in_array(
-							$row[ $field ],
-							array(
-								'true',
-								'on',
-							) 
-						) ? 1 : 0;
-					}
-					$xpath = html_entity_decode( $row['xpath'] );
-
-					unset( $row['xpath'] );
-
-					$row_data['field'] = sanitize_text_field( $row['field'] );
-
-					// pull_content() also strips ID and import_id, which would pick the local post written to.
-					$is_disallowed = $row_data['is_meta']
-						? '' !== $row_data['field'] && ! self::is_allowed_meta_key( $row_data['field'] )
-						: in_array( $row_data['field'], array( 'ID', 'import_id' ), true );
-
-					if ( $is_disallowed ) {
-						$rejected_keys[] = $row_data['field'];
-						continue;
-					}
-
-					if ( ! isset( $custom_nodes[ $xpath ] ) ) {
-						$custom_nodes[ $xpath ] = array();
-					}
-
-					$custom_nodes[ $xpath ][] = $row_data;
-				}
-			}
-		}
-
-		$node_config['namespace']  = isset( $_POST['namespace'] ) ? sanitize_text_field( wp_unslash( $_POST['namespace'] ) ) : '';
-		$node_config['post_root']  = isset( $_POST['post_root'] ) ? sanitize_text_field( wp_unslash( $_POST['post_root'] ) ) : '';
-		$node_config['enc_parent'] = isset( $_POST['enc_parent'] ) ? sanitize_text_field( wp_unslash( $_POST['enc_parent'] ) ) : '';
-		$node_config['categories'] = isset( $_POST['categories'] ) && is_array( $_POST['categories'] ) ? array_map( 'intval', $_POST['categories'] ) : array();
-		$node_config['nodes']      = $custom_nodes;
-		update_post_meta( $site_ID, 'syn_node_config', $node_config );
+		update_post_meta( $site_ID, 'syn_node_config', $prepared['node_config'] );
 
 		if ( $rejected_keys ) {
 			set_transient( 'syn_rejected_meta_keys_' . $site_ID, $rejected_keys, 5 * MINUTE_IN_SECONDS );
@@ -979,6 +1169,171 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 		return true;
 	}
+
+	/**
+	 * Sanitize a submitted enclosure meta key.
+	 *
+	 * @param mixed $submitted     Submitted enc_field value.
+	 * @param array $rejected_keys Keys that may not be written. Appended to if the key is refused.
+	 * @return string The meta key, or '' if pulled data may not be written to it.
+	 */
+	private static function sanitize_enc_field( $submitted, &$rejected_keys ) {
+		// sanitize_text_field() returns '' for a non-scalar value, rather than casting it.
+		if ( ! is_string( $submitted ) ) {
+			return '';
+		}
+
+		$enc_field = sanitize_text_field( wp_unslash( $submitted ) );
+
+		if ( '' !== $enc_field && ! self::is_allowed_meta_key( $enc_field ) ) {
+			$rejected_keys[] = $enc_field;
+
+			return '';
+		}
+
+		return $enc_field;
+	}
+
+	/**
+	 * Build the node config a submitted settings form describes.
+	 *
+	 * The save path and the mapping tester both read rows through this, so a
+	 * mapping is tried exactly as it would be saved.
+	 *
+	 * @param array $submitted Submitted form values, sanitized here field by field.
+	 * @return array {
+	 *     @type array $node_config   Config for the syn_node_config meta.
+	 *     @type array $rejected_keys Post fields and meta keys the mapping may not write.
+	 * }
+	 */
+	public static function prepare_node_config( $submitted ) {
+		// Each row is sanitized field by field below.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in the loop.
+		$node_changes = isset( $submitted['node'] ) && is_array( $submitted['node'] ) ? wp_unslash( $submitted['node'] ) : array();
+
+		$custom_nodes  = array();
+		$rejected_keys = array();
+
+		foreach ( $node_changes as $row ) {
+			// if no new has been added to the empty row at the end, ignore it.
+			if ( ! is_array( $row ) || empty( $row['xpath'] ) ) {
+				continue;
+			}
+
+			$row_data = array();
+
+			foreach ( array( 'is_item', 'is_meta', 'is_tax', 'is_photo' ) as $field ) {
+				$row_data[ $field ] = isset( $row[ $field ] ) && in_array(
+					$row[ $field ],
+					array(
+						'true',
+						'on',
+					),
+					true
+				) ? 1 : 0;
+			}
+
+			$xpath = html_entity_decode( $row['xpath'] );
+
+			$row_data['field'] = isset( $row['field'] ) ? sanitize_text_field( $row['field'] ) : '';
+
+			// pull_content() also strips ID and import_id, which would pick the local post written to.
+			$is_disallowed = $row_data['is_meta']
+				? '' !== $row_data['field'] && ! self::is_allowed_meta_key( $row_data['field'] )
+				: in_array( $row_data['field'], array( 'ID', 'import_id' ), true );
+
+			if ( $is_disallowed ) {
+				$rejected_keys[] = $row_data['field'];
+				continue;
+			}
+
+			if ( ! isset( $custom_nodes[ $xpath ] ) ) {
+				$custom_nodes[ $xpath ] = array();
+			}
+
+			$custom_nodes[ $xpath ][] = $row_data;
+		}
+
+		return array(
+			'node_config'   => array(
+				'namespace'  => isset( $submitted['namespace'] ) ? sanitize_text_field( wp_unslash( $submitted['namespace'] ) ) : '',
+				'post_root'  => isset( $submitted['post_root'] ) ? sanitize_text_field( wp_unslash( $submitted['post_root'] ) ) : '',
+				'enc_parent' => isset( $submitted['enc_parent'] ) ? sanitize_text_field( wp_unslash( $submitted['enc_parent'] ) ) : '',
+				'categories' => isset( $submitted['categories'] ) && is_array( $submitted['categories'] ) ? array_map( 'intval', $submitted['categories'] ) : array(),
+				'nodes'      => $custom_nodes,
+			),
+			'rejected_keys' => $rejected_keys,
+		);
+	}
+
+	// phpcs:disable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- $site_ID is the parameter name set by Syndication_Client.
+	/**
+	 * Try submitted settings against the feed, without saving or importing anything.
+	 *
+	 * The values are the ones in the form, so a mapping can be checked before it
+	 * is saved. Nothing is logged, no pull event fires and no post is written.
+	 *
+	 * @param int   $site_ID   The syn_site post ID.
+	 * @param array $submitted Form values, as the site settings form submits them.
+	 * @param int   $limit     Optional. Maximum number of items to map.
+	 * @return array|WP_Error {
+	 *     @type array $items         Post data, one entry per mapped item.
+	 *     @type int   $item_count    Number of items the post root matched.
+	 *     @type array $rejected_keys Mappings the save path would refuse.
+	 * } Or an error saying why nothing could be mapped.
+	 */
+	public static function preview_settings( $site_ID, $submitted, $limit = 5 ) {
+		$feed_url = isset( $submitted['feed_url'] ) ? esc_url_raw( wp_unslash( $submitted['feed_url'] ) ) : '';
+
+		if ( '' === $feed_url ) {
+			return new WP_Error( 'syndication-no-feed-url', __( 'Enter a feed URL to test the mappings.', 'push-syndication' ) );
+		}
+
+		$client = new self( $site_ID );
+		$client->set_feed_url( $feed_url );
+
+		$prepared = self::prepare_node_config( $submitted );
+
+		// Enclosure keys the save path refuses are refused here too, and listed.
+		$rejected_keys = array();
+		$enc_field     = self::sanitize_enc_field( isset( $submitted['enc_field'] ) ? $submitted['enc_field'] : '', $rejected_keys );
+		$rejected_keys = array_merge( $rejected_keys, $prepared['rejected_keys'] );
+
+		$feed = $client->fetch_feed();
+
+		if ( is_wp_error( $feed ) ) {
+			return $feed;
+		}
+
+		$xml = $client->parse_feed( $feed, $prepared['node_config']['namespace'] );
+
+		if ( is_wp_error( $xml ) ) {
+			return $xml;
+		}
+
+		$settings = array(
+			'default_post_type'      => isset( $submitted['default_post_type'] ) ? sanitize_text_field( wp_unslash( $submitted['default_post_type'] ) ) : '',
+			'default_post_status'    => isset( $submitted['default_post_status'] ) ? sanitize_text_field( wp_unslash( $submitted['default_post_status'] ) ) : '',
+			'default_comment_status' => isset( $submitted['default_comment_status'] ) ? sanitize_text_field( wp_unslash( $submitted['default_comment_status'] ) ) : '',
+			'default_ping_status'    => isset( $submitted['default_ping_status'] ) ? sanitize_text_field( wp_unslash( $submitted['default_ping_status'] ) ) : '',
+			'id_field'               => isset( $submitted['id_field'] ) ? sanitize_text_field( wp_unslash( $submitted['id_field'] ) ) : '',
+			'enc_field'              => $enc_field,
+			'enc_is_photo'           => isset( $submitted['enc_is_photo'] ) ? sanitize_text_field( wp_unslash( $submitted['enc_is_photo'] ) ) : null,
+		);
+
+		$mapped = $client->map_feed( $xml, self::prepare_nodes( $prepared['node_config'] ), $settings, absint( $limit ), false );
+
+		if ( is_wp_error( $mapped ) ) {
+			return $mapped;
+		}
+
+		return array(
+			'items'         => $mapped['posts'],
+			'item_count'    => $mapped['item_count'],
+			'rejected_keys' => $rejected_keys,
+		);
+	}
+	// phpcs:enable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase
 
 	/**
 	 * Save post meta for the specified post.
