@@ -27,7 +27,7 @@ What Syndication does, and how to install it, is covered in the [README](../READ
 ## Concepts
 
 - **Site:** another place content is pushed to or pulled from: a WordPress site, a WordPress.com site, or a feed. Each site is stored as a `syn_site` post, which isn't public, managed under **Sites** in the admin.
-- **Transport:** how the plugin talks to a site. There are four: WordPress XML-RPC and WordPress.com REST for pushing, and RSS and XML for pulling.
+- **Transport:** how the plugin talks to a site. There are five: WordPress XML-RPC, WordPress REST API and WordPress.com REST for pushing, and RSS and XML for pulling.
 - **Site group:** a named group of sites. Posts are pushed to site groups, not to individual sites, and pulls are scheduled by site group.
 - **Push:** copying a post from this site to every enabled site in the site groups chosen for it, and keeping those copies up to date.
 - **Pull:** importing items from a feed site into this site as posts, on a schedule.

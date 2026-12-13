@@ -33,6 +33,12 @@ Most hooks are prefixed `syn_`. Others use `push_syndication_`, `pull_syndicatio
 | [`syn_xmlrpc_push_send_thumbnail`](#syn_xmlrpc_push_send_thumbnail) | Filter | Whether featured images are sent |
 | [`syn_xmlrpc_push_thumbnail_metas`](#syn_xmlrpc_push_thumbnail_metas) | Filter | Which image fields are sent as featured images |
 | [`syndication_xmlrpc_loop_guard_max_pages`](#syndication_xmlrpc_loop_guard_max_pages) | Filter | How far the loop check looks |
+| **WordPress REST API pushes** | | |
+| [`syndication_core_rest_push_filter_new_post`](#syndication_core_rest_push_filter_new_post) | Filter | A post before its first push, or skipping it |
+| [`syndication_core_rest_push_filter_new_post_body`](#syndication_core_rest_push_filter_new_post_body) | Filter | The data sent for a new post |
+| [`syndication_core_rest_push_filter_edit_post`](#syndication_core_rest_push_filter_edit_post) | Filter | A post before an update, or skipping it |
+| [`syndication_core_rest_push_filter_edit_post_body`](#syndication_core_rest_push_filter_edit_post_body) | Filter | The data sent for an update |
+| [`syndication_core_rest_allow_http`](#syndication_core_rest_allow_http) | Filter | Whether a plain HTTP address can be used |
 | **WordPress.com REST pushes** | | |
 | [`syn_rest_push_filter_new_post`](#syn_rest_push_filter_new_post) | Filter | A post before its first push, or skipping it |
 | [`syn_rest_push_filter_new_post_body`](#syn_rest_push_filter_new_post_body) | Filter | The data sent for a new post |
@@ -74,7 +80,7 @@ Most hooks are prefixed `syn_`. Others use `push_syndication_`, `pull_syndicatio
 In the descriptions below:
 
 - `$site` is a site's `syn_site` post, as a `WP_Post`, and `$site_ID` its ID.
-- `$transport_type` is the site's transport: `WP_XMLRPC`, `WP_REST`, `WP_RSS` or `WP_XML`.
+- `$transport_type` is the site's transport: `WP_XMLRPC`, `WP_CORE_REST`, `WP_REST`, `WP_RSS` or `WP_XML`.
 - `$client` is the transport's client object, which implements `Syndication_Client`.
 - `$post_ID` is the ID of the post on this site, and `$ext_ID` the ID of its copy on the other site.
 
@@ -146,7 +152,7 @@ Fires after a post's first push to a site, whether it succeeded or not.
 
 Fires after a remote copy is updated, whether it succeeded or not.
 
-- `mixed $result` A truthy value on success (the remote post's ID over XML-RPC, this post's ID over WordPress.com REST, `true` when a client filter skipped the update), or a `WP_Error`.
+- `mixed $result` A truthy value on success (the remote post's ID over XML-RPC, this post's ID over WordPress REST API and WordPress.com REST, `true` when a client filter skipped the update), or a `WP_Error`.
 - `int $post_ID`, `WP_Post $site`, `string $transport_type`, `$client`, `array $info`
 
 `$client` is `null` if an error stopped it from being created.
@@ -257,6 +263,43 @@ Filters how many pages of 100 posts the [loop check](pushing.md#avoiding-loops) 
 - `int $site_ID`
 
 Since 2.3.0.
+
+## WordPress REST API pushes
+
+### syndication_core_rest_push_filter_new_post
+
+Filters a post before its first push to a site over the WordPress REST API. Return `false` to skip the post for this site.
+
+- `array $post` The post, as an array of `WP_Post` fields.
+- `int $post_id`
+
+### syndication_core_rest_push_filter_new_post_body
+
+Filters the JSON body sent to the other site for a new post. Add any field the [posts endpoint](https://developer.wordpress.org/rest-api/reference/posts/#create-a-post) accepts, such as `slug` or `meta`.
+
+- `array $body` `title`, `content`, `excerpt`, `status`, `password`, `date_gmt` (`Y-m-d\TH:i:s`, UTC, left out when the post has no date yet), and, for post types that have them, `categories` and `tags` (remote term IDs).
+- `int $post_id`
+
+### syndication_core_rest_push_filter_edit_post
+
+Filters a post before its remote copy is updated over the WordPress REST API. Return `false` to skip the update.
+
+- `array $post`
+- `int $post_id`
+
+### syndication_core_rest_push_filter_edit_post_body
+
+Filters the JSON body sent to the other site for an update. Keys as for `syndication_core_rest_push_filter_new_post_body`.
+
+- `array $body`
+- `int $post_id`
+
+### syndication_core_rest_allow_http
+
+Filters whether a site's address can start with `http://`. Over plain HTTP the application password can be read by anyone on the network path, so only allow it for development sites.
+
+- `bool $allow` Default `false`.
+- `string $url` The address.
 
 ## WordPress.com REST pushes
 
