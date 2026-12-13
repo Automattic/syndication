@@ -126,6 +126,265 @@ class LoggerTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * A push entry records its direction, transport and both post IDs.
+	 *
+	 * @covers Syndication_Logger::log_new
+	 */
+	public function test_push_entry_records_direction_transport_and_ids(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+		$post_id = $this->factory()->post->create();
+
+		do_action( 'syn_post_push_new_post', 456, $post_id, get_post( $site_id ), 'WP_XMLRPC', null, array( 'state' => 'new' ) );
+
+		$entry = get_post_meta( $site_id, '_syn_log', true )[0];
+
+		$this->assertSame( 'push', $entry['direction'] );
+		$this->assertSame( 'WP_XMLRPC', $entry['transport'] );
+		$this->assertSame( $post_id, $entry['local_id'] );
+		$this->assertSame( 456, $entry['remote_id'] );
+		$this->assertSame( 'new', $entry['state'] );
+		$this->assertSame( get_the_guid( $post_id ), $entry['source_url'] );
+	}
+
+	/**
+	 * A push update takes the remote ID from the site info, not from the client's return value.
+	 *
+	 * The WordPress.com REST client returns the local post ID from edit_post().
+	 *
+	 * @covers Syndication_Logger::log_update
+	 */
+	public function test_push_update_records_the_remote_id_from_site_info(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+		$post_id = $this->factory()->post->create();
+
+		do_action(
+			'syn_post_push_edit_post',
+			$post_id,
+			$post_id,
+			get_post( $site_id ),
+			'WP_REST',
+			null,
+			array(
+				'state'  => 'success',
+				'ext_ID' => 987,
+			)
+		);
+
+		$entry = get_post_meta( $site_id, '_syn_log', true )[0];
+
+		$this->assertSame( 'update', $entry['status'] );
+		$this->assertSame( $post_id, $entry['local_id'] );
+		$this->assertSame( 987, $entry['remote_id'] );
+	}
+
+	/**
+	 * A pull entry is marked as a pull and keeps the source feed's URL.
+	 *
+	 * @covers Syndication_Logger::log_pull_new
+	 */
+	public function test_pull_entry_records_direction_and_source_url(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+		$post_id = $this->factory()->post->create();
+
+		do_action(
+			'syn_post_pull_new_post',
+			$post_id,
+			array( 'post_guid' => 'https://source.example/?p=12' ),
+			get_post( $site_id ),
+			'WP_RSS',
+			null
+		);
+
+		$entry = get_post_meta( $site_id, '_syn_log', true )[0];
+
+		$this->assertSame( 'pull', $entry['direction'] );
+		$this->assertSame( 'WP_RSS', $entry['transport'] );
+		$this->assertSame( $post_id, $entry['local_id'] );
+		$this->assertSame( 0, $entry['remote_id'] );
+		$this->assertSame( 'https://source.example/?p=12', $entry['source_url'] );
+	}
+
+	/**
+	 * A successful delete names the remote post that was removed.
+	 *
+	 * @covers Syndication_Logger::log_delete
+	 */
+	public function test_successful_delete_logs_the_remote_post_id(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+		$post_id = $this->factory()->post->create();
+
+		do_action( 'syn_post_push_delete_post', true, 789, $post_id, $site_id, 'WP_XMLRPC', null );
+
+		$entry = get_post_meta( $site_id, '_syn_log', true )[0];
+
+		$this->assertSame( 'delete', $entry['status'] );
+		$this->assertSame( get_the_guid( $post_id ) . ',789', $entry['message'] );
+		$this->assertSame( 789, $entry['remote_id'] );
+	}
+
+	/**
+	 * Option log entries are stored globally and can be read back with their filters.
+	 *
+	 * @covers Syndication_Logger::log_option_success
+	 * @covers Syndication_Logger::get_messages
+	 */
+	public function test_option_log_stores_and_returns_entries(): void {
+		Syndication_Logger::log_option_success(
+			'receive_new',
+			'https://source.example/?p=12,123',
+			123,
+			null,
+			array(
+				'direction'  => 'receive',
+				'transport'  => 'WP_XMLRPC',
+				'source_url' => 'https://source.example/?p=12',
+			)
+		);
+
+		$option_log = get_option( 'syn_log' );
+		$this->assertCount( 1, $option_log );
+		$this->assertSame( 'receive', $option_log[0]['direction'] );
+		$this->assertSame( 'WP_XMLRPC', $option_log[0]['transport'] );
+		$this->assertSame( 123, $option_log[0]['object_id'] );
+
+		$log_entries = Syndication_Logger::get_messages( null, null, null, 'post', null, null, null, null, 'option' );
+		$this->assertCount( 1, $log_entries['option'] );
+		$this->assertSame( 'receive_new', $log_entries['option'][0]['status'] );
+
+		$log_entries = Syndication_Logger::get_messages( null, 'success', null, 'post', null, null, null, 'source.example', 'option' );
+		$this->assertCount( 1, $log_entries['option'] );
+
+		$log_entries = Syndication_Logger::get_messages( null, 'error', null, 'post', null, null, null, null, 'option' );
+		$this->assertCount( 0, $log_entries['option'] );
+	}
+
+	/**
+	 * Option log errors move both global failure counters.
+	 *
+	 * @covers Syndication_Logger::log_option_error
+	 */
+	public function test_option_log_tracks_errors(): void {
+		Syndication_Logger::log_option_error( 'receive_update', 'Not allowed', 123 );
+		Syndication_Logger::log_option_error( 'receive_delete', 'Not allowed', 123 );
+
+		$this->assertSame( 2, (int) get_option( 'syn_log_errors' ) );
+		$this->assertSame( 2, (int) get_option( 'syn_log_errors_overall' ) );
+
+		Syndication_Logger::log_option_success( 'receive_new', 'Created', 124 );
+
+		$this->assertSame( 0, (int) get_option( 'syn_log_errors' ) );
+		$this->assertSame( 2, (int) get_option( 'syn_log_errors_overall' ) );
+	}
+
+	/**
+	 * The entry limit applies to the option log and can be changed with a filter.
+	 *
+	 * @covers Syndication_Logger::log_option
+	 * @covers Syndication_Logger::get_log_entry_limit
+	 */
+	public function test_option_log_keeps_only_the_filtered_number_of_entries(): void {
+		add_filter(
+			'syndication_log_entry_limit',
+			static function () {
+				return 2;
+			}
+		);
+
+		Syndication_Logger::log_option_info( 'first', 'First', 1 );
+		Syndication_Logger::log_option_info( 'second', 'Second', 2 );
+		Syndication_Logger::log_option_info( 'third', 'Third', 3 );
+
+		$option_log = get_option( 'syn_log' );
+
+		$this->assertSame( array( 'Second', 'Third' ), wp_list_pluck( $option_log, 'message' ) );
+	}
+
+	/**
+	 * The entry filter can change an entry, and the stored action sees what was stored.
+	 *
+	 * @covers Syndication_Logger::log_post_error
+	 */
+	public function test_entry_filter_and_stored_action_run(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+		$stored  = array();
+
+		add_filter(
+			'syndication_log_entry',
+			static function ( $entry ) {
+				$entry['custom_field'] = 'custom value';
+				return $entry;
+			}
+		);
+		add_action(
+			'syndication_log_entry_stored',
+			static function ( $entry, $storage_type, $msg_type, $object_id ) use ( &$stored ) {
+				$stored = array( $entry, $storage_type, $msg_type, $object_id );
+			},
+			10,
+			4
+		);
+
+		Syndication_Logger::log_post_error( $site_id, 'error', 'Failed' );
+
+		$entry = get_post_meta( $site_id, '_syn_log', true )[0];
+		$this->assertSame( 'custom value', $entry['custom_field'] );
+
+		$this->assertSame( 'custom value', $stored[0]['custom_field'] );
+		$this->assertSame( 'object', $stored[1] );
+		$this->assertSame( 'error', $stored[2] );
+		$this->assertSame( $site_id, $stored[3] );
+	}
+
+	/**
+	 * The context whitelist keeps large post data and client objects out of the log.
+	 *
+	 * @covers Syndication_Logger::log_post_error
+	 */
+	public function test_log_context_ignores_unapproved_extra_fields(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+
+		Syndication_Logger::log_post_error(
+			$site_id,
+			'error',
+			'Failed',
+			null,
+			array(
+				'direction' => 'pull',
+				'post'      => array( 'post_content' => 'large content' ),
+				'client'    => new \stdClass(),
+			)
+		);
+
+		$entry = get_post_meta( $site_id, '_syn_log', true )[0];
+
+		$this->assertSame( 'pull', $entry['direction'] );
+		$this->assertArrayNotHasKey( 'post', $entry );
+		$this->assertArrayNotHasKey( 'client', $entry );
+	}
+
+	/**
+	 * A filter that returns something other than an entry fails without writing a broken log.
+	 *
+	 * @covers Syndication_Logger::log_post_error
+	 */
+	public function test_invalid_filtered_entry_is_rejected(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+
+		add_filter(
+			'syndication_log_entry',
+			static function () {
+				return 'not an entry';
+			}
+		);
+
+		$result = Syndication_Logger::log_post_error( $site_id, 'error', 'Failed' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'logger_invalid_entry', $result->get_error_code() );
+		$this->assertSame( '', get_post_meta( $site_id, '_syn_log', true ) );
+	}
+
+	/**
 	 * A successful push passes the local post ID, which has a `guid` but no `post_guid`.
 	 *
 	 * @covers Syndication_Logger::log_new

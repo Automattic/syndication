@@ -79,8 +79,14 @@ class PushPostPasswordTest extends WPIntegrationTestCase {
 		$server                      = new \wp_xmlrpc_server();
 		$GLOBALS['wp_xmlrpc_server'] = $server;
 		$callback                    = $server->methods[ $message->methodName ]; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-		$method                      = substr( $callback, strlen( 'this:' ) );
-		$result                      = $server->$method( $message->params );
+
+		// Core's methods are `this:` strings; a wrapped method is a callback, as IXR_Server::call() allows.
+		if ( is_string( $callback ) && 0 === strpos( $callback, 'this:' ) ) {
+			$method = substr( $callback, strlen( 'this:' ) );
+			$result = $server->$method( $message->params );
+		} else {
+			$result = call_user_func( $callback, $message->params );
+		}
 
 		if ( $result instanceof \IXR_Error ) {
 			return $this->response( $result->getXml() );

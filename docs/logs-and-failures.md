@@ -8,12 +8,16 @@ Syndication records what happens to each site in a log, shows the logs under **S
 
 Each entry shows:
 
-- **Object ID:** the ID of the site the entry belongs to. It's the number in the site's edit link under **Sites**.
+- **Object ID:** the ID of the site the entry belongs to. It's the number in the site's edit link under **Sites**. For an entry from the global log, it's the local post the entry concerns.
 - **Log ID:** an ID shared by every entry from the same request, so you can follow one pull or push through the list.
 - **Time:** in the site's timezone.
 - **Type:** success, error or information.
-- **Status:** a short code, such as `new`, `update`, `delete`, `start_import` or `invalid_post_type`.
+- **Direction:** `push` when a post was sent to another site, `pull` when an item was imported from a feed, or `receive` when another site pushed a post to this one.
+- **Transport:** the site's transport, such as `WP_XMLRPC` or `WP_RSS`.
+- **Status:** a short code, such as `new`, `update`, `delete`, `start_import`, `receive_new` or `invalid_post_type`.
 - **Message:** what happened.
+
+Entries also record the local post ID, the remote post ID where it's known, the source URL of the post, the site's recorded state before a push, and the error code when the result was an error. These aren't separate columns, but they're available to the [`syndication_log_entry`](hooks.md#syndication_log_entry) filter and the [`syndication_log_entry_stored`](hooks.md#syndication_log_entry_stored) action.
 
 You can filter by log ID, month and type, and search the messages. The search matches plain text, ignoring case.
 
@@ -21,21 +25,24 @@ The screen shows the logs of up to 100 sites, fewer if some sites' logs haven't 
 
 ### What's logged
 
-- **Pushes:** each post created, updated or deleted on each site, including copies removed because a site group was unticked, or the error if it failed. Pushes skipped by a filter are information entries (`skip_new`, `skip_update`).
+- **Pushes:** each post created, updated or deleted on each site, including copies removed because a site group was unticked, or the error if it failed. Pushes skipped by a filter are information entries (`skip_new`, `skip_update`). A push postponed because another push is running is a global information entry (`push_locked`).
 - **Pulls:**
   - **The run:** the start of each site's pull, with the number of items in the feed, and feeds with no items.
   - **Posts:** each post created or updated.
   - **Skipped items:** items with no unique ID, items of a post type that can't be pulled, items skipped because **Update pulled posts** is off, and items skipped by a filter.
-  - **Errors:** feeds that couldn't be fetched or parsed, XPath expressions that aren't valid, and XML feeds where the post root matched nothing.
+  - **Errors:** feeds that couldn't be fetched or parsed, XPath expressions that aren't valid, XML feeds where the post root matched nothing, and a client or `syn_pre_pull_posts` callback that threw an error (`pull_error`). One site failing this way doesn't stop the other sites being pulled.
+- **Pushes received from another site:** when a self-hosted site receives a post over XML-RPC from a site running this plugin, the receiving site logs `receive_new`, `receive_update` or `receive_delete`. The sending client marks its requests with the `syn_source_url` custom field, so ordinary XML-RPC traffic, such as the mobile app or a third-party client, isn't logged. A request that fails before authenticating isn't logged either, so an untrusted caller can't fill the global log. A deletion is recognised from that field on the local copy, which is why these entries are kept in the global log rather than on the post: they survive the post being deleted.
 - **Failure handling:** each automatic retry, and sites disabled after repeated failures.
 - **Other code:** an error in code attached to a hook that runs after a push, update or deletion (`callback_error`). The push, update or deletion itself isn't affected.
 - **Loop prevention:** when a check for a post's source site had to stop early (`loop_guard_incomplete`). See [Pushing posts](pushing.md#avoiding-loops).
 
-Information entries are only kept when `WP_DEBUG` is on, or when the [`syn_pre_debug_level`](hooks.md#syn_pre_debug_level) filter returns `info`. They include the start of each pull, feeds with no items, items skipped because of **Update pulled posts** or a filter, and automatic retries. Errors and successes are always kept, including items skipped for having no unique ID or a post type that can't be pulled.
+The WordPress.com REST transport pushes to WordPress.com, which doesn't run this plugin. This plugin can't add receive-side logging there; only the self-hosted XML-RPC transport can log what it receives. A self-hosted REST receiver would need a new endpoint and protocol, which is separate work.
+
+Information entries are only kept when `WP_DEBUG` is on, or when the [`syn_pre_debug_level`](hooks.md#syn_pre_debug_level) filter returns `info`. They include the start of each pull, feeds with no items, items skipped because of **Update pulled posts** or a filter, automatic retries and postponed pushes. Errors and successes are always kept, including items skipped for having no unique ID or a post type that can't be pulled.
 
 ### How long entries are kept
 
-Each site keeps its latest 150 entries; older ones are dropped as new ones arrive. Permanently deleting a site deletes its log. Entries are stored on the site, in its `_syn_log` custom field.
+Each site keeps its latest 150 entries, and so does the global log. Older ones are dropped as new ones arrive. The [`syndication_log_entry_limit`](hooks.md#syndication_log_entry_limit) filter changes the limit. Permanently deleting a site deletes its log. Site entries are stored on the site, in its `_syn_log` custom field; global entries, including received pushes, are stored in the `syn_log` option.
 
 ### Sending entries to the PHP error log
 
