@@ -9,7 +9,7 @@ Managing sites needs the capability set by the `syn_syndicate_cap` filter, which
 1. Go to **Sites → Add Site** and give the site a title. The title is only for you; it's shown in the sites list and in the logs.
 2. Under **Select a transport type**, choose how to connect. Changing the transport reloads the form with that transport's fields, so choose it first.
 3. Fill in the transport's fields, described below.
-4. In the **Site Groups** box, tick the site groups the site belongs to. To create a site group, go to **Sites → Site Groups**.
+4. In the **Site Groups** box, tick the site groups the site belongs to. A new site starts in **Default Site Group**, so you can leave this as it is or change it. To create another group, go to **Sites → Site Groups**.
 5. In the **Site Status** box, set the status to **Enabled**, then choose **Add Site**.
 
 When you save, the plugin tests the connection:
@@ -17,7 +17,7 @@ When you save, the plugin tests the connection:
 - If the test passes, you'll see **Connection Successful!** and the site keeps the status you chose.
 - If it fails, you'll see why (for an XML-RPC site, for example, a wrong username or password, or XML-RPC switched off on the other site) and the site is saved as **Disabled**. Fix the settings and save again.
 
-Only enabled sites are pushed to or pulled from. The **Sites** list shows each site's transport, site groups and status.
+Only enabled sites are pushed to or pulled from, and scheduled pulls only cover sites in the site groups ticked under **Settings → Push Syndication**. A site with no site groups is never pulled on a schedule. The **Sites** list shows each site's transport, site groups and status.
 
 ## Transports
 
