@@ -172,13 +172,14 @@ class WP_Push_Syndication_Server {
 		register_post_meta( '', 'post_uniqueid', array( 'auth_callback' => array( __CLASS__, 'can_write_unique_id' ) ) );
 
 		$this->push_syndicate_default_settings = array(
-			'selected_pull_sitegroups' => array(),
-			'selected_post_types'      => array( 'post' ),
-			'delete_pushed_posts'      => 'off',
-			'pull_time_interval'       => '3600',
-			'update_pulled_posts'      => 'off',
-			'client_id'                => '',
-			'client_secret'            => '',
+			'selected_pull_sitegroups'      => array(),
+			'selected_post_types'           => array( 'post' ),
+			'include_non_public_post_types' => 'off',
+			'delete_pushed_posts'           => 'off',
+			'pull_time_interval'            => '3600',
+			'update_pulled_posts'           => 'off',
+			'client_id'                     => '',
+			'client_secret'                 => '',
 		);
 
 		$this->push_syndicate_settings = wp_parse_args( (array) get_option( 'push_syndicate_settings' ), $this->push_syndicate_default_settings );
@@ -303,10 +304,9 @@ class WP_Push_Syndication_Server {
 	/**
 	 * Validates the plugin settings before they are stored.
 	 *
-	 * Selections are intersected with the values actually offered by the
-	 * settings screen, so only registered post types and existing sitegroup
-	 * slugs can ever reach the option. A newly submitted client secret is
-	 * encrypted before it is stored.
+	 * Selections are intersected with registered post types and existing
+	 * sitegroup slugs, so only values that can exist reach the option. A newly
+	 * submitted client secret is encrypted before it is stored.
 	 *
 	 * @param array $raw_settings Unvalidated settings, as submitted.
 	 *
@@ -316,13 +316,14 @@ class WP_Push_Syndication_Server {
 
 		$raw_settings = (array) $raw_settings;
 
-		$settings                             = array();
-		$settings['client_id']                = sanitize_text_field( $raw_settings['client_id'] ?? '' );
-		$settings['selected_post_types']      = $this->validate_selection( $raw_settings['selected_post_types'] ?? array(), get_post_types() );
-		$settings['delete_pushed_posts']      = isset( $raw_settings['delete_pushed_posts'] ) && 'on' === $raw_settings['delete_pushed_posts'] ? 'on' : 'off';
-		$settings['selected_pull_sitegroups'] = $this->validate_selection( $raw_settings['selected_pull_sitegroups'] ?? array(), $this->get_sitegroup_slugs() );
-		$settings['pull_time_interval']       = ! empty( $raw_settings['pull_time_interval'] ) ? max( self::MIN_PULL_TIME_INTERVAL, absint( $raw_settings['pull_time_interval'] ) ) : 3600;
-		$settings['update_pulled_posts']      = isset( $raw_settings['update_pulled_posts'] ) && 'on' === $raw_settings['update_pulled_posts'] ? 'on' : 'off';
+		$settings                                  = array();
+		$settings['client_id']                     = sanitize_text_field( $raw_settings['client_id'] ?? '' );
+		$settings['selected_post_types']           = $this->validate_selection( $raw_settings['selected_post_types'] ?? array(), get_post_types() );
+		$settings['include_non_public_post_types'] = isset( $raw_settings['include_non_public_post_types'] ) && 'on' === $raw_settings['include_non_public_post_types'] ? 'on' : 'off';
+		$settings['delete_pushed_posts']           = isset( $raw_settings['delete_pushed_posts'] ) && 'on' === $raw_settings['delete_pushed_posts'] ? 'on' : 'off';
+		$settings['selected_pull_sitegroups']      = $this->validate_selection( $raw_settings['selected_pull_sitegroups'] ?? array(), $this->get_sitegroup_slugs() );
+		$settings['pull_time_interval']            = ! empty( $raw_settings['pull_time_interval'] ) ? max( self::MIN_PULL_TIME_INTERVAL, absint( $raw_settings['pull_time_interval'] ) ) : 3600;
+		$settings['update_pulled_posts']           = isset( $raw_settings['update_pulled_posts'] ) && 'on' === $raw_settings['update_pulled_posts'] ? 'on' : 'off';
 
 		// The client secret field is write-only: a blank submission keeps the stored secret.
 		$submitted_secret          = sanitize_text_field( $raw_settings['client_secret'] ?? '' );
@@ -413,6 +414,7 @@ class WP_Push_Syndication_Server {
 
 		add_settings_section( 'push_syndicate_post_types', esc_html__( 'Post Types', 'push-syndication' ), array( $this, 'display_push_post_types_description' ), 'push_syndicate_post_types' );
 		add_settings_field( 'post_type_selection', esc_html__( 'Select post types', 'push-syndication' ), array( $this, 'display_post_types_selection' ), 'push_syndicate_post_types', 'push_syndicate_post_types' );
+		add_settings_field( 'include_non_public_post_types', esc_html__( 'Include non-public post types', 'push-syndication' ), array( $this, 'display_include_non_public_post_types_selection' ), 'push_syndicate_post_types', 'push_syndicate_post_types', array( 'label_for' => 'include_non_public_post_types' ) );
 
 		add_settings_section( 'delete_pushed_posts', esc_html__( 'Delete Pushed Posts', 'push-syndication' ), array( $this, 'display_delete_pushed_posts_description' ), 'delete_pushed_posts' );
 		add_settings_field( 'delete_post_check', esc_html__( 'Delete pushed posts', 'push-syndication' ), array( $this, 'display_delete_pushed_posts_selection' ), 'delete_pushed_posts', 'delete_pushed_posts', array( 'label_for' => 'delete_pushed_posts' ) );
@@ -550,8 +552,7 @@ class WP_Push_Syndication_Server {
 
 	public function display_post_types_selection() {
 
-		// @TODO add more suitable filters.
-		$post_types = get_post_types( array( 'public' => true ) );
+		$post_types = $this->get_selectable_post_types();
 
 		echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'Select post types', 'push-syndication' ) . '</legend>';
 		echo '<ul>';
@@ -571,6 +572,45 @@ class WP_Push_Syndication_Server {
 		}
 
 		echo '</ul></fieldset>';
+	}
+
+	/**
+	 * Post types offered by the settings screen.
+	 *
+	 * Public types are always listed. Non-public registered types join them
+	 * when the option is on, except for the plugin's own syn_site type and
+	 * WordPress's internal types, which have no content of their own to push.
+	 *
+	 * @return array Post type names, keyed by name.
+	 */
+	private function get_selectable_post_types() {
+		$post_types = get_post_types( array( 'public' => true ) );
+
+		if ( 'on' !== ( $this->push_syndicate_settings['include_non_public_post_types'] ?? 'off' ) ) {
+			return $post_types;
+		}
+
+		foreach ( get_post_types() as $post_type ) {
+			$post_type_object = get_post_type_object( $post_type );
+
+			if ( ! $post_type_object || $post_type_object->_builtin || 'syn_site' === $post_type ) {
+				continue;
+			}
+
+			$post_types[ $post_type ] = $post_type;
+		}
+
+		return $post_types;
+	}
+
+	/**
+	 * Displays the checkbox that adds non-public post types to the selection.
+	 */
+	public function display_include_non_public_post_types_selection() {
+		?>
+		<input type="checkbox" id="include_non_public_post_types" name="push_syndicate_settings[include_non_public_post_types]" value="on" aria-describedby="include_non_public_post_types-description" <?php checked( $this->push_syndicate_settings['include_non_public_post_types'] ?? 'off', 'on' ); ?> />
+		<p class="description" id="include_non_public_post_types-description"><?php echo esc_html__( 'List custom post types that are not public. Post types that keep their content in custom database tables may not syndicate correctly.', 'push-syndication' ); ?></p>
+		<?php
 	}
 
 	public function display_delete_pushed_posts_description() {
