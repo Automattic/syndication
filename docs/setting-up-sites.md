@@ -77,7 +77,7 @@ The connection test fetches and parses the feed, as a pull would.
 
 Pulls items from any XML feed. You describe where each post is in the feed, and which element holds each field, with XPath. The fields are described in [Pulling feeds](pulling.md#mapping-an-xml-feed).
 
-The connection test fetches the feed and checks that it parses as XML. It doesn't check your XPath mappings: run a pull and check the [logs](logs-and-failures.md) for that.
+The connection test fetches the feed and checks that it parses as XML. Saving the site also checks that your XPath expressions parse as XPath, and refuses ones with invalid syntax. Neither check confirms that an XPath works against this feed: run a pull and check the [logs](logs-and-failures.md) for that.
 
 ## Site groups
 
