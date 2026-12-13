@@ -221,6 +221,58 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * Each XML setting that needs explaining points to help text that exists.
+	 */
+	public function test_xml_settings_are_described(): void {
+		self::factory()->category->create();
+
+		$xpath = $this->render(
+			function () {
+				\Syndication_WP_XML_Client::display_settings( $this->site );
+			}
+		);
+
+		foreach ( array( 'namespace', 'post_root', 'id_field', 'enc_parent', 'enc_field', 'enc_is_photo', 'categories' ) as $id ) {
+			$field = $xpath->query( '//*[@id="' . $id . '"]' )->item( 0 );
+			$this->assertNotNull( $field, "Missing field {$id}." );
+			$this->assertNotSame( '', $field->getAttribute( 'aria-describedby' ), "Field {$id} has no description." );
+
+			foreach ( explode( ' ', $field->getAttribute( 'aria-describedby' ) ) as $description_id ) {
+				$this->assertSame( 1, $xpath->query( '//*[@id="' . $description_id . '"]' )->length, "Missing description {$description_id}." );
+			}
+		}
+
+		$table = $xpath->query( '//table[contains(@class, "syn-xml-client-xpath-table")]' )->item( 0 );
+		foreach ( explode( ' ', $table->getAttribute( 'aria-describedby' ) ) as $description_id ) {
+			$this->assertSame( 1, $xpath->query( '//*[@id="' . $description_id . '"]' )->length, "Missing table description {$description_id}." );
+		}
+
+		// Every column header is explained in the list above the table.
+		$columns = $xpath->query( '//ul[@id="syn-xml-client-xpath-columns"]/li' );
+		$this->assertSame( 6, $columns->length );
+		$headers = $xpath->query( '//table/thead/tr/th[not(span)]' );
+		$this->assertSame( 6, $headers->length );
+		foreach ( $headers as $index => $header ) {
+			$this->assertStringStartsWith( trim( $header->textContent ) . ':', trim( $columns->item( $index )->textContent ) );
+		}
+	}
+
+	/**
+	 * The categories select takes more than one category.
+	 */
+	public function test_xml_categories_select_is_multiple(): void {
+		self::factory()->category->create();
+
+		$xpath = $this->render(
+			function () {
+				\Syndication_WP_XML_Client::display_settings( $this->site );
+			}
+		);
+
+		$this->assertSame( 1, $xpath->query( '//select[@id="categories"][@multiple]' )->length );
+	}
+
+	/**
 	 * The site edit screen loads wp.a11y.speak(), which the mapping rows announce changes with.
 	 */
 	public function test_site_edit_screen_loads_the_speak_script(): void {

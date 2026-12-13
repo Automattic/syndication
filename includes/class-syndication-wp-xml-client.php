@@ -676,35 +676,59 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			<label for="post_root"><?php esc_html_e( 'Enter XPath to post root', 'push-syndication' ); ?></label>
 		</p>
 		<p>
-			<input type="text" name="post_root" id="post_root" value="<?php echo esc_attr( $post_root ); ?>" />
+			<input type="text" name="post_root" id="post_root" aria-describedby="post_root-description" value="<?php echo esc_attr( $post_root ); ?>" />
+		</p>
+		<p class="description" id="post_root-description">
+			<?php
+			// translators: %s: Example XPath expression.
+			echo esc_html( sprintf( __( 'An XPath that matches each item in the feed, for example %s. Each match becomes one post.', 'push-syndication' ), '//item' ) );
+			?>
 		</p>
 
 		<p>
 			<label for="id_field"><?php esc_html_e( 'Enter post meta key for unique post identifier', 'push-syndication' ); ?></label>
 		</p>
 		<p>
-			<input type="text" name="id_field" id="id_field" value="<?php echo esc_attr( $id_field ); ?>" />
+			<input type="text" name="id_field" id="id_field" aria-describedby="id_field-description" value="<?php echo esc_attr( $id_field ); ?>" />
+		</p>
+		<p class="description" id="id_field-description">
+			<?php
+			// translators: %s: The post_guid field name.
+			echo esc_html( sprintf( __( 'The custom field, from your mappings below, that holds each item\'s unique ID. Leave it blank to map an element to %s instead. Items without a unique ID are skipped.', 'push-syndication' ), 'post_guid' ) );
+			?>
 		</p>
 
 		<p>
 			<label for="enc_parent"><?php esc_html_e( 'Enter parent element for enclosures', 'push-syndication' ); ?></label>
 		</p>
 		<p>
-			<input type="text" name="enc_parent" id="enc_parent" value="<?php echo esc_attr( $enc_parent ); ?>" />
+			<input type="text" name="enc_parent" id="enc_parent" aria-describedby="enc_parent-description" value="<?php echo esc_attr( $enc_parent ); ?>" />
+		</p>
+		<p class="description" id="enc_parent-description">
+			<?php esc_html_e( 'An XPath, relative to each item, that matches each enclosure element, such as a photo. Mappings with Enclosure ticked need it. Leave it blank if the feed has no enclosures.', 'push-syndication' ); ?>
 		</p>
 
 		<p>
 			<label for="enc_field"><?php esc_html_e( 'Enter meta name for enclosures', 'push-syndication' ); ?></label>
 		</p>
 		<p>
-			<input type="text" name="enc_field" id="enc_field" value="<?php echo esc_attr( $enc_field ); ?>" />
+			<input type="text" name="enc_field" id="enc_field" aria-describedby="enc_field-description" value="<?php echo esc_attr( $enc_field ); ?>" />
+		</p>
+		<p class="description" id="enc_field-description">
+			<?php
+			// translators: %s: The default custom field name for enclosures.
+			echo esc_html( sprintf( __( 'The custom field each enclosure is stored in, one value per enclosure. Leave it blank to store all of an item\'s enclosures together in the %s custom field.', 'push-syndication' ), 'enclosures' ) );
+			?>
 		</p>
 
 		<p>
 			<label for="enc_is_photo">
-				<input type="checkbox" name="enc_is_photo" id="enc_is_photo" value="1" <?php checked( $enc_is_photo ); ?> />
+				<input type="checkbox" name="enc_is_photo" id="enc_is_photo" aria-describedby="enc_is_photo-description" value="1" <?php checked( $enc_is_photo ); ?> />
 				<?php esc_html_e( 'Enclosure is an image file', 'push-syndication' ); ?>
 			</label>
+		</p>
+		<p class="description" id="enc_is_photo-description">
+			<?php esc_html_e( 'Tick this if the enclosures are images. Each one then always gets caption, credit, description, url, width, height and position values.', 'push-syndication' ); ?>
 		</p>
 
 		<p>
@@ -716,16 +740,20 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 				add_filter( 'wp_dropdown_cats', array( __CLASS__, 'make_multiple_categories_dropdown' ) );
 				wp_dropdown_categories(
 					array(
-						'hide_empty'     => false,
-						'hierarchical'   => true,
-						'selected_array' => $categories,
-						'walker'         => new Walker_CategoryDropdownMultiple(),
-						'name'           => 'categories[]',
-						'id'             => 'categories',
+						'hide_empty'       => false,
+						'hierarchical'     => true,
+						'selected_array'   => $categories,
+						'walker'           => new Walker_CategoryDropdownMultiple(),
+						'name'             => 'categories[]',
+						'id'               => 'categories',
+						'aria_describedby' => 'categories-description',
 					) 
 				);
 				remove_filter( 'wp_dropdown_cats', array( __CLASS__, 'make_multiple_categories_dropdown' ) );
 			?>
+		</p>
+		<p class="description" id="categories-description">
+			<?php esc_html_e( 'Categories given to every pulled post. Hold Ctrl, or Command on a Mac, to select more than one.', 'push-syndication' ); ?>
 		</p>
 
 		<h3><?php esc_html_e( 'XPath-to-Data Mapping', 'push-syndication' ); ?></h3>
@@ -784,7 +812,35 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		);
 		?>
 
-		<table class="widefat syn-xml-client-xpath-table">
+		<p id="syn-xml-client-xpath-help"><?php esc_html_e( 'Add a row for each piece of data. The columns mean:', 'push-syndication' ); ?></p>
+		<ul class="ul-disc" id="syn-xml-client-xpath-columns">
+			<?php
+			// Each item starts with its column header, so the help uses the same strings as the headers.
+			$column_help = array(
+				// translators: %s: Example of a static value.
+				__( 'XPath expression', 'push-syndication' ) => sprintf( __( 'where the value is in the feed. For a fixed value, write it as %s.', 'push-syndication' ), 'string(News)' ),
+				$checkboxes['is_item']                      => __( 'tick this when the XPath is relative to each item. Leave it unticked for a value from elsewhere in the feed, such as the channel title, which is given to every item.', 'push-syndication' ),
+				// translators: %s: The Item column header.
+				$checkboxes['is_photo']                     => sprintf( __( 'tick this for a field of each enclosure, and leave %s unticked. The XPath is then relative to the enclosure element.', 'push-syndication' ), $checkboxes['is_item'] ),
+				// translators: %s: The Field in post column header.
+				$checkboxes['is_meta']                      => sprintf( __( 'tick this to store the value in the custom field named in %s.', 'push-syndication' ), __( 'Field in post', 'push-syndication' ) ),
+				// translators: %s: The Field in post column header.
+				$checkboxes['is_tax']                       => sprintf( __( 'tick this to add the values as terms in the taxonomy named in %s.', 'push-syndication' ), __( 'Field in post', 'push-syndication' ) ),
+				// translators: 1: The Meta column header, 2: The Taxonomy column header, 3: Example post field name, 4: Example post field name.
+				__( 'Field in post', 'push-syndication' )    => sprintf( __( 'the post field, custom field or taxonomy the value goes into. With neither %1$s nor %2$s ticked, it\'s a post field such as %3$s or %4$s.', 'push-syndication' ), $checkboxes['is_meta'], $checkboxes['is_tax'], 'post_title', 'post_content' ),
+			);
+			foreach ( $column_help as $column => $help ) :
+				?>
+				<li>
+					<?php
+					// translators: 1: Column header, 2: What the column does.
+					echo esc_html( sprintf( _x( '%1$s: %2$s', 'XPath mapping column help', 'push-syndication' ), $column, $help ) );
+					?>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+
+		<table class="widefat syn-xml-client-xpath-table" aria-describedby="syn-xml-client-xpath-help syn-xml-client-xpath-columns">
 			<thead>
 				<tr>
 					<th scope="col"><?php esc_html_e( 'XPath expression', 'push-syndication' ); ?></th>
@@ -886,7 +942,8 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 	 * @return string altered category dropdown list
 	 */
 	public static function make_multiple_categories_dropdown( $result ) {
-		$result = preg_replace( '#^<select name#', '<select multiple="multiple" name', $result );
+		// Core puts the optional required attribute before name, so allow any spacing there.
+		$result = preg_replace( '#^<select\s+#', '<select multiple="multiple" ', $result );
 		return $result;
 	}
 
