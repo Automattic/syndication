@@ -27,6 +27,11 @@ use Yoast\WPTestUtils\WPIntegration\TestCase as WPIntegrationTestCase;
 class RestClientTlsVerificationTest extends WPIntegrationTestCase {
 
 	/**
+	 * A 1x1 transparent PNG, used as the source image.
+	 */
+	private const TEST_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+	/**
 	 * Arguments captured from each intercepted outbound request.
 	 *
 	 * @var array<int, array{url: string, args: array}>
@@ -64,6 +69,23 @@ class RestClientTlsVerificationTest extends WPIntegrationTestCase {
 					'url'  => $url,
 					'args' => $parsed_args,
 				);
+
+				if ( false !== strpos( $url, '/media/new' ) ) {
+					return array(
+						'headers'  => array(),
+						'body'     => wp_json_encode(
+							array(
+								'media' => array( array( 'ID' => 555 ) ),
+							)
+						),
+						'response' => array(
+							'code'    => 200,
+							'message' => 'OK',
+						),
+						'cookies'  => array(),
+						'filename' => '',
+					);
+				}
 
 				// Short-circuit with a 200 so no request leaves the test runner. The body
 				// carries an ID because new_post() reads $response->ID off a success.
@@ -176,6 +198,64 @@ class RestClientTlsVerificationTest extends WPIntegrationTestCase {
 				'Request should carry the OAuth bearer token.'
 			);
 		}
+	}
+
+	/**
+	 * Create an attachment with a real image file and the metadata WP needs.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function create_image_attachment(): int {
+		$upload_dir = wp_upload_dir();
+		$filename   = 'syn-tls-image-' . wp_generate_uuid4() . '.png';
+		$file       = $upload_dir['basedir'] . '/' . $filename;
+
+		file_put_contents( $file, base64_decode( self::TEST_PNG ) );
+
+		$attachment_id = wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/png',
+				'post_title'     => 'Test featured image',
+				'post_status'    => 'inherit',
+			),
+			$file
+		);
+
+		update_post_meta( $attachment_id, '_wp_attached_file', $filename );
+		update_post_meta(
+			$attachment_id,
+			'_wp_attachment_metadata',
+			array(
+				'width'  => 1,
+				'height' => 1,
+				'file'   => $filename,
+			)
+		);
+
+		return $attachment_id;
+	}
+
+	/**
+	 * The media upload and the featured image edit carry the token over verified HTTPS.
+	 */
+	public function test_featured_image_requests_are_credentialed_and_verified(): void {
+		$post_id = self::factory()->post->create();
+		set_post_thumbnail( $post_id, $this->create_image_attachment() );
+
+		$this->client->new_post( $post_id );
+
+		$this->assertCount( 3, $this->requests );
+
+		foreach ( $this->requests as $request ) {
+			$this->assertTrue( $request['args']['sslverify'] );
+			$this->assertStringStartsWith( 'https://', $request['url'] );
+			$this->assertSame( 'Bearer test-token', $request['args']['headers']['authorization'] );
+		}
+
+		$this->assertSame(
+			'https://public-api.wordpress.com/rest/v1.1/sites/12345/media/new',
+			$this->requests[1]['url']
+		);
 	}
 
 	/**
