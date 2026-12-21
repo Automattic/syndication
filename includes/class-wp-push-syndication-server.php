@@ -1691,30 +1691,30 @@ class WP_Push_Syndication_Server {
 	}
 
 	/**
-	 * Filter the HTML fields of a pulled post, whatever user the pull runs as.
+	 * Save a pulled post, filtering its HTML whichever user the pull runs as.
 	 *
-	 * Pulled HTML comes from a remote feed. Core only kses post fields when
-	 * the current user lacks unfiltered_html, so a pull invoked as an
-	 * administrator would store feed HTML verbatim. Filter explicitly so the
-	 * result does not depend on the current user.
+	 * Core only hooks its kses filters when the current user lacks
+	 * unfiltered_html, but feed HTML is untrusted whoever runs the pull. Using
+	 * core's filters, rather than filtering the fields first, gives the same
+	 * result as a scheduled pull and copes with wp_insert_post() unslashing.
 	 *
-	 * @param array $post Post data for wp_insert_post() or wp_update_post().
-	 * @return array The post data with its HTML fields filtered.
+	 * @param array $post Post data. Updates an existing post if it has an ID.
+	 * @return int|WP_Error The post ID, or the error.
 	 */
-	private function filter_pulled_post_fields( $post ) {
-		if ( isset( $post['post_title'] ) ) {
-			$post['post_title'] = wp_strip_all_tags( $post['post_title'] );
+	private function save_pulled_post( $post ) {
+		$add_filters = false === has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+
+		if ( $add_filters ) {
+			kses_init_filters();
 		}
 
-		if ( isset( $post['post_content'] ) ) {
-			$post['post_content'] = wp_kses_post( $post['post_content'] );
+		try {
+			return empty( $post['ID'] ) ? wp_insert_post( $post, true ) : wp_update_post( $post, true );
+		} finally {
+			if ( $add_filters ) {
+				kses_remove_filters();
+			}
 		}
-
-		if ( isset( $post['post_excerpt'] ) ) {
-			$post['post_excerpt'] = wp_kses_post( $post['post_excerpt'] );
-		}
-
-		return $post;
 	}
 
 	/**
@@ -1947,9 +1947,7 @@ class WP_Push_Syndication_Server {
 							continue;
 						}
 
-						$post = $this->filter_pulled_post_fields( $post );
-
-						$result = wp_update_post( $post, true );
+						$result = $this->save_pulled_post( $post );
 
 						do_action( 'syn_post_pull_edit_post', $result, $post, $site, $transport_type, $client );
 
@@ -1971,9 +1969,7 @@ class WP_Push_Syndication_Server {
 							continue;
 						}
 
-						$post = $this->filter_pulled_post_fields( $post );
-
-						$result = wp_insert_post( $post, true );
+						$result = $this->save_pulled_post( $post );
 
 						do_action( 'syn_post_pull_new_post', $result, $post, $site, $transport_type, $client );
 

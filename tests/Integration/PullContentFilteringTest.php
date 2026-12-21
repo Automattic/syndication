@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests that pulled post HTML is filtered even when the pull runs as a user with unfiltered_html.
+ * Tests that pulled HTML is filtered whichever user runs the pull.
  *
  * @package Automattic\Syndication\Tests
  */
@@ -12,10 +12,9 @@ use Yoast\WPTestUtils\WPIntegration\TestCase as WPIntegrationTestCase;
 /**
  * Class PullContentFilteringTest
  *
- * Pulled posts come from a remote feed, so their HTML must not depend on the
- * capabilities of whoever happens to be the current user during the pull.
- * Cron and WP-CLI pulls run with no user and core filters for them, but a
- * pull invoked as an administrator would otherwise store feed HTML verbatim.
+ * Core only filters a post's HTML when the current user lacks unfiltered_html.
+ * A feed is untrusted whoever runs the pull, so a pull by a user with that
+ * capability has to store the same HTML as a scheduled pull, which has no user.
  *
  * @covers WP_Push_Syndication_Server::pull_content
  */
@@ -59,91 +58,113 @@ class PullContentFilteringTest extends WPIntegrationTestCase {
 	}
 
 	/**
-	 * Pull one feed post through the mock client.
+	 * Become a user with unfiltered_html, which on multisite only super admins have.
 	 */
-	private function pull( array $feed_post ): void {
-		global $push_syndication_server;
+	private function become_unfiltered_user(): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user_id );
+		}
+		wp_set_current_user( $user_id );
 
+		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+	}
+
+	/**
+	 * Pull one feed item and return the local post it was saved to.
+	 *
+	 * @param array  $fields Post fields for the item.
+	 * @param string $guid   The item's unique ID.
+	 */
+	private function pull( array $fields, string $guid = 'feed-guid' ): \WP_Post {
 		\Syndication_Mock_Client::set_posts(
 			array(
-				array_merge(
-					array(
-						'post_title'   => 'From the feed',
-						'post_type'    => 'post',
-						'post_status'  => 'publish',
-						'post_guid'    => 'feed-guid',
-					),
-					$feed_post
+				$fields + array(
+					'post_title'  => 'From the feed',
+					'post_type'   => 'post',
+					'post_status' => 'publish',
+					'post_guid'   => $guid,
 				),
 			)
 		);
 
-		$push_syndication_server->pull_content( array( get_post( $this->site_id ) ) );
+		$GLOBALS['push_syndication_server']->pull_content( array( $this->site_id ) );
+
+		$pulled = get_posts(
+			array(
+				'meta_key'   => 'syn_post_guid', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value' => $guid, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			)
+		);
+		$this->assertCount( 1, $pulled );
+
+		return $pulled[0];
 	}
 
 	/**
-	 * The local post a pull created for the feed item.
+	 * Feed fields with HTML that core filters or changes for a user without unfiltered_html.
 	 *
-	 * @return \WP_Post
+	 * @return array[]
 	 */
-	private function pulled_post(): \WP_Post {
-		$created = get_posts(
-			array(
-				'post_type'      => 'post',
-				'post_status'    => 'any',
-				'meta_key'       => 'syn_post_guid', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-				'meta_value'     => 'feed-guid', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-				'posts_per_page' => 1,
-			)
+	public function data_feed_html(): array {
+		return array(
+			'script and event handler'     => array( 'post_content', '<p onclick="evil()">Body</p><script>evil()</script>' ),
+			'script hidden by a backslash' => array( 'post_content', '<p>Body</p><scr\ipt>evil()</scr\ipt>' ),
+			'excerpt'                      => array( 'post_excerpt', '<p onclick="evil()">Excerpt</p>' ),
+			'filtered content'             => array( 'post_content_filtered', '<p onclick="evil()">Body</p>' ),
+			'title'                        => array( 'post_title', '<em onclick="evil()">Dune</em> review' ),
+			'title with a less-than sign'  => array( 'post_title', 'Profits <5% this year' ),
+			'HTML in a block attribute'    => array( 'post_content', '<!-- wp:acme/card {"text":"<em>Hi</em>"} /-->' ),
 		);
-
-		$this->assertCount( 1, $created, 'The feed item should be created as a new post.' );
-
-		return $created[0];
 	}
 
 	/**
-	 * A pull running as an administrator still strips scripts and handlers.
+	 * A pull stores what core stores for no user, with or without an unfiltered_html user.
+	 *
+	 * Core's result is worked out here, not written out, as it varies between WordPress versions.
+	 *
+	 * @dataProvider data_feed_html
+	 *
+	 * @param string $field The post field.
+	 * @param string $html  The feed's value.
 	 */
-	public function test_new_post_is_filtered_when_pulled_as_admin(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-		$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+	public function test_new_post_is_filtered_whoever_pulls( string $field, string $html ): void {
+		wp_set_current_user( 0 );
+		$expected = get_post( wp_insert_post( array( $field => $html ) + array( 'post_title' => 'Title' ) ) )->$field;
+		$this->assertNotSame( $html, $expected, 'Core should filter this HTML.' );
+		$this->assertDoesNotMatchRegularExpression( '/<script|<[^>]+onclick/', $expected );
 
-		$this->pull(
-			array(
-				'post_title'   => '<b>Feed</b> title',
-				'post_content' => '<p onclick="evil()">Body</p><script>alert(1)</script>',
-				'post_excerpt' => '<p onerror="evil()">Excerpt</p>',
-			)
-		);
+		$this->assertSame( $expected, $this->pull( array( $field => $html ), 'no-user' )->$field );
 
-		$post = $this->pulled_post();
-		$this->assertStringNotContainsString( '<script', $post->post_content );
-		$this->assertStringNotContainsString( 'onclick', $post->post_content );
-		$this->assertStringNotContainsString( 'onerror', $post->post_excerpt );
-		$this->assertStringNotContainsString( '<b>', $post->post_title );
+		$this->become_unfiltered_user();
+
+		$this->assertSame( $expected, $this->pull( array( $field => $html ), 'unfiltered-user' )->$field );
 	}
 
 	/**
-	 * A pull that updates an existing post filters it the same way.
+	 * An update to a pulled post is filtered too.
 	 */
-	public function test_updated_post_is_filtered_when_pulled_as_admin(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_updated_post_is_filtered(): void {
+		$this->become_unfiltered_user();
 
-		$this->pull( array( 'post_content' => '<p>First pull</p>' ) );
-		$created = $this->pulled_post();
+		$created = $this->pull( array( 'post_content' => '<p>First</p>' ) );
+		$updated = $this->pull( array( 'post_content' => '<p onclick="evil()">Second</p>' ) );
 
-		$this->pull(
-			array(
-				'post_content' => '<p onclick="evil()">Updated</p><script>alert(2)</script>',
-			)
-		);
+		$this->assertSame( $created->ID, $updated->ID );
+		$this->assertSame( '<p>Second</p>', $updated->post_content );
+	}
 
-		$post = get_post( $created->ID );
-		$this->assertStringContainsString( 'Updated', $post->post_content );
-		$this->assertStringNotContainsString( '<script', $post->post_content );
-		$this->assertStringNotContainsString( 'onclick', $post->post_content );
+	/**
+	 * A pull leaves the current user's own HTML filtering as it found it.
+	 */
+	public function test_pull_restores_the_users_filtering(): void {
+		wp_set_current_user( 0 );
+		$this->pull( array( 'post_content' => 'Body' ), 'no-user' );
+		$this->assertSame( 10, has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+
+		$this->become_unfiltered_user();
+		$this->pull( array( 'post_content' => 'Body' ), 'unfiltered-user' );
+		$this->assertFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
+		$this->assertFalse( has_filter( 'title_save_pre', 'wp_filter_kses' ) );
 	}
 }
