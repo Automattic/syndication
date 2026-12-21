@@ -1181,7 +1181,17 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		// Reject any feed carrying a doctype. No syndication feed needs one, and on
 		// older libxml builds an external entity declaration is resolved at parse
 		// time, turning a MITM'd http:// feed into local file disclosure or SSRF.
-		if ( preg_match( '/<!\s*(DOCTYPE|ENTITY)/i', $body ) ) {
+		// A UTF-16 or UTF-32 body hides the declaration behind NUL bytes, so the
+		// byte pattern below cannot see it; refuse those encodings outright. The
+		// NUL check covers BOM-less wide bodies, whose prolog starts "<" NUL.
+		$wide_encoding = false;
+		foreach ( array( "\xFF\xFE", "\xFE\xFF", "\xFF\xFE\x00\x00", "\x00\x00\xFE\xFF" ) as $bom ) {
+			if ( 0 === strpos( $body, $bom ) ) {
+				$wide_encoding = true;
+				break;
+			}
+		}
+		if ( $wide_encoding || false !== strpos( substr( $body, 0, 4 ), "\x00" ) || preg_match( '/<!\s*(DOCTYPE|ENTITY)/i', $body ) ) {
 			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it declares a document type.', 'push-syndication' ) );
 		}
 

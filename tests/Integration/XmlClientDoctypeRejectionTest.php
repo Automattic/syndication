@@ -96,7 +96,12 @@ class XmlClientDoctypeRejectionTest extends WPIntegrationTestCase {
 	 * @return array<string, array{0: string}> Test cases keyed by feed shape.
 	 */
 	public function data_doctype_feeds(): array {
+		$doctype_feed = '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+			. '<rss><channel><item><title>&xxe;</title></item></channel></rss>';
+
 		return array(
+			'utf-16le doctype'   => array( "\xFF\xFE" . mb_convert_encoding( $doctype_feed, 'UTF-16LE', 'UTF-8' ) ),
+			'utf-16be doctype'   => array( "\xFE\xFF" . mb_convert_encoding( $doctype_feed, 'UTF-16BE', 'UTF-8' ) ),
 			'external entity'    => array(
 				'<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
 					. '<rss><channel><item><title>&xxe;</title></item></channel></rss>',
