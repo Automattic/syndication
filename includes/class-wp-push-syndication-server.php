@@ -1691,6 +1691,33 @@ class WP_Push_Syndication_Server {
 	}
 
 	/**
+	 * Filter the HTML fields of a pulled post, whatever user the pull runs as.
+	 *
+	 * Pulled HTML comes from a remote feed. Core only kses post fields when
+	 * the current user lacks unfiltered_html, so a pull invoked as an
+	 * administrator would store feed HTML verbatim. Filter explicitly so the
+	 * result does not depend on the current user.
+	 *
+	 * @param array $post Post data for wp_insert_post() or wp_update_post().
+	 * @return array The post data with its HTML fields filtered.
+	 */
+	private function filter_pulled_post_fields( $post ) {
+		if ( isset( $post['post_title'] ) ) {
+			$post['post_title'] = wp_strip_all_tags( $post['post_title'] );
+		}
+
+		if ( isset( $post['post_content'] ) ) {
+			$post['post_content'] = wp_kses_post( $post['post_content'] );
+		}
+
+		if ( isset( $post['post_excerpt'] ) ) {
+			$post['post_excerpt'] = wp_kses_post( $post['post_excerpt'] );
+		}
+
+		return $post;
+	}
+
+	/**
 	 * Whether a pulled post may be written with its post type, logging an error if not.
 	 *
 	 * @param array $post    Post data for wp_insert_post() or wp_update_post().
@@ -1920,6 +1947,8 @@ class WP_Push_Syndication_Server {
 							continue;
 						}
 
+						$post = $this->filter_pulled_post_fields( $post );
+
 						$result = wp_update_post( $post, true );
 
 						do_action( 'syn_post_pull_edit_post', $result, $post, $site, $transport_type, $client );
@@ -1941,6 +1970,8 @@ class WP_Push_Syndication_Server {
 						if ( ! $this->is_pull_post_type_allowed( $post, $site_id ) ) {
 							continue;
 						}
+
+						$post = $this->filter_pulled_post_fields( $post );
 
 						$result = wp_insert_post( $post, true );
 
