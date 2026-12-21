@@ -1185,6 +1185,65 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it declares a document type.', 'push-syndication' ) );
 		}
 
-		return $body;
+		// The pattern above reads raw bytes, but the parser decodes them first, so
+		// an encoding such as UTF-16, UTF-7 or ISO-2022-JP can hide a doctype from it.
+		if ( ! class_exists( 'XMLReader' ) ) {
+			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: checking it for a document type needs the PHP XMLReader extension.', 'push-syndication' ) );
+		}
+
+		// An empty body holds nothing to refuse, and the pull reports it as a parse failure.
+		if ( '' === $body ) {
+			return $body;
+		}
+
+		$error = $this->get_doctype_error( $body );
+
+		return $error ? $error : $body;
+	}
+
+	/**
+	 * Read a feed as far as its root element, looking for a document type.
+	 *
+	 * Asking the parser means the check decodes the feed as the pull will.
+	 *
+	 * @param string $body The feed body. XMLReader throws if it's empty.
+	 * @return WP_Error|null An error if the feed declares a document type or can't be
+	 *                       read as far as its root element, otherwise null.
+	 */
+	private function get_doctype_error( $body ) {
+		$node_type  = null;
+		$reader     = new XMLReader();
+		$use_errors = libxml_use_internal_errors( true );
+
+		// The reader parses ahead of the node it returns, so on older libxml builds
+		// it could resolve an external entity before the doctype is seen here.
+		$loader = function_exists( 'libxml_get_external_entity_loader' ) ? libxml_get_external_entity_loader() : null;
+		libxml_set_external_entity_loader( '__return_null' );
+
+		if ( $reader->XML( $body, null, LIBXML_NONET ) ) {
+			while ( ! in_array( $node_type, array( XMLReader::DOC_TYPE, XMLReader::ELEMENT ), true ) && $reader->read() ) {
+				$node_type = $reader->nodeType; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHP's property name.
+			}
+			$reader->close();
+		}
+
+		$xml_errors = implode( '; ', array_map( 'trim', wp_list_pluck( libxml_get_errors(), 'message' ) ) );
+
+		libxml_set_external_entity_loader( $loader );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $use_errors );
+
+		if ( XMLReader::DOC_TYPE === $node_type ) {
+			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it declares a document type.', 'push-syndication' ) );
+		}
+
+		// A malformed doctype stops the reader before it reports one, but the parser
+		// could still act on the declarations ahead of the error, so don't pass it on.
+		if ( XMLReader::ELEMENT !== $node_type ) {
+			/* translators: %s: Semicolon-separated list of XML parser errors. */
+			return new WP_Error( 'syndication-fetch-failure', sprintf( __( 'Failed to parse feed. Errors: %s', 'push-syndication' ), $xml_errors ) );
+		}
+
+		return null;
 	}
 }

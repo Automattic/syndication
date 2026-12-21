@@ -96,7 +96,17 @@ class XmlClientDoctypeRejectionTest extends WPIntegrationTestCase {
 	 * @return array<string, array{0: string}> Test cases keyed by feed shape.
 	 */
 	public function data_doctype_feeds(): array {
+		$doctype_feed = '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+			. '<rss><channel><item><title>&xxe;</title></item></channel></rss>';
+
 		return array(
+			'utf-16le doctype'   => array( "\xFF\xFE" . mb_convert_encoding( $doctype_feed, 'UTF-16LE', 'UTF-8' ) ),
+			'utf-16be doctype'   => array( "\xFE\xFF" . mb_convert_encoding( $doctype_feed, 'UTF-16BE', 'UTF-8' ) ),
+			// Shifting to ASCII mid-declaration adds bytes that vanish on decoding, and no NULs.
+			'iso-2022-jp escape' => array(
+				'<?xml version="1.0" encoding="ISO-2022-JP"?><!' . "\x1B(B" . 'DOCTYPE rss>'
+					. '<rss><channel><item><title>Hello</title></item></channel></rss>',
+			),
 			'external entity'    => array(
 				'<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
 					. '<rss><channel><item><title>&xxe;</title></item></channel></rss>',
@@ -178,5 +188,41 @@ class XmlClientDoctypeRejectionTest extends WPIntegrationTestCase {
 		$this->assertCount( 1, $posts );
 		$this->assertSame( 'Hello', $posts[0]['post_title'] );
 		$this->assertTrue( $this->make_client()->test_connection() );
+	}
+
+	/**
+	 * A feed is refused for its doctype, not for its encoding.
+	 */
+	public function test_utf16_feed_without_a_doctype_still_parses(): void {
+		$feed            = '<?xml version="1.0" encoding="UTF-16"?><rss><channel><item><title>Hello</title></item></channel></rss>';
+		$this->feed_body = "\xFF\xFE" . mb_convert_encoding( $feed, 'UTF-16LE', 'UTF-8' );
+
+		$posts = $this->make_client()->get_posts();
+
+		$this->assertCount( 1, $posts );
+		$this->assertSame( 'Hello', $posts[0]['post_title'] );
+	}
+
+	/**
+	 * A hidden doctype is refused even when it's too malformed for the reader to report.
+	 *
+	 * Older libxml builds can load the entity before the parser reaches the error.
+	 */
+	public function test_fetch_refuses_a_malformed_hidden_doctype(): void {
+		$this->feed_body = '<?xml version="1.0" encoding="ISO-2022-JP"?>'
+			. "<!\x1B(BDOCTYPE rss [<!\x1B(BENTITY % xxe SYSTEM \"file:///etc/passwd\"> %xxe; <oops ]>"
+			. '<rss><channel><item><title>Hello</title></item></channel></rss>';
+
+		$this->assertWPError( $this->make_client()->fetch_feed() );
+	}
+
+	/**
+	 * An empty body reaches the parser, which reports it, rather than stopping the pull.
+	 */
+	public function test_empty_feed_yields_no_posts(): void {
+		$this->feed_body = '';
+
+		$this->assertSame( array(), $this->make_client()->get_posts() );
+		$this->assertFalse( $this->make_client()->test_connection() );
 	}
 }
