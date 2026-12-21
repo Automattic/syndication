@@ -1196,31 +1196,21 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			return $body;
 		}
 
-		$node_type = $this->get_leading_node_type( $body );
+		$error = $this->get_doctype_error( $body );
 
-		if ( XMLReader::DOC_TYPE === $node_type ) {
-			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it declares a document type.', 'push-syndication' ) );
-		}
-
-		// A malformed doctype stops the reader before it reports one, but the parser
-		// could still act on the declarations ahead of the error.
-		if ( XMLReader::ELEMENT !== $node_type ) {
-			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it could not be read as far as its root element.', 'push-syndication' ) );
-		}
-
-		return $body;
+		return $error ? $error : $body;
 	}
 
 	/**
-	 * Find whether a document type or the root element comes first in a feed.
+	 * Read a feed as far as its root element, looking for a document type.
 	 *
 	 * Asking the parser means the check decodes the feed as the pull will.
 	 *
 	 * @param string $body The feed body. XMLReader throws if it's empty.
-	 * @return int|null XMLReader::DOC_TYPE or XMLReader::ELEMENT. Anything else means
-	 *                  the feed couldn't be read that far.
+	 * @return WP_Error|null An error if the feed declares a document type or can't be
+	 *                       read as far as its root element, otherwise null.
 	 */
-	private function get_leading_node_type( $body ) {
+	private function get_doctype_error( $body ) {
 		$node_type  = null;
 		$reader     = new XMLReader();
 		$use_errors = libxml_use_internal_errors( true );
@@ -1237,10 +1227,23 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			$reader->close();
 		}
 
+		$xml_errors = implode( '; ', array_map( 'trim', wp_list_pluck( libxml_get_errors(), 'message' ) ) );
+
 		libxml_set_external_entity_loader( $loader );
 		libxml_clear_errors();
 		libxml_use_internal_errors( $use_errors );
 
-		return $node_type;
+		if ( XMLReader::DOC_TYPE === $node_type ) {
+			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it declares a document type.', 'push-syndication' ) );
+		}
+
+		// A malformed doctype stops the reader before it reports one, but the parser
+		// could still act on the declarations ahead of the error, so don't pass it on.
+		if ( XMLReader::ELEMENT !== $node_type ) {
+			/* translators: %s: Semicolon-separated list of XML parser errors. */
+			return new WP_Error( 'syndication-fetch-failure', sprintf( __( 'Failed to parse feed. Errors: %s', 'push-syndication' ), $xml_errors ) );
+		}
+
+		return null;
 	}
 }
