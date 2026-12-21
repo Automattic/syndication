@@ -204,6 +204,19 @@ class XmlClientDoctypeRejectionTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * A hidden doctype is refused even when it's too malformed for the reader to report.
+	 *
+	 * Older libxml builds can load the entity before the parser reaches the error.
+	 */
+	public function test_fetch_refuses_a_malformed_hidden_doctype(): void {
+		$this->feed_body = '<?xml version="1.0" encoding="ISO-2022-JP"?>'
+			. "<!\x1B(BDOCTYPE rss [<!\x1B(BENTITY % xxe SYSTEM \"file:///etc/passwd\"> %xxe; <oops ]>"
+			. '<rss><channel><item><title>Hello</title></item></channel></rss>';
+
+		$this->assertWPError( $this->make_client()->fetch_feed() );
+	}
+
+	/**
 	 * An empty body reaches the parser, which reports it, rather than stopping the pull.
 	 */
 	public function test_empty_feed_yields_no_posts(): void {

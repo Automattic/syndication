@@ -1191,27 +1191,36 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: checking it for a document type needs the PHP XMLReader extension.', 'push-syndication' ) );
 		}
 
-		if ( $this->has_decoded_doctype( $body ) ) {
+		// An empty body holds nothing to refuse, and the pull reports it as a parse failure.
+		if ( '' === $body ) {
+			return $body;
+		}
+
+		$node_type = $this->get_leading_node_type( $body );
+
+		if ( XMLReader::DOC_TYPE === $node_type ) {
 			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it declares a document type.', 'push-syndication' ) );
+		}
+
+		// A malformed doctype stops the reader before it reports one, but the parser
+		// could still act on the declarations ahead of the error.
+		if ( XMLReader::ELEMENT !== $node_type ) {
+			return new WP_Error( 'syndication-fetch-failure', __( 'Refused XML feed: it could not be read as far as its root element.', 'push-syndication' ) );
 		}
 
 		return $body;
 	}
 
 	/**
-	 * Whether the parser finds a document type before the root element.
+	 * Find whether a document type or the root element comes first in a feed.
 	 *
 	 * Asking the parser means the check decodes the feed as the pull will.
 	 *
-	 * @param string $body The feed body.
-	 * @return bool True if the feed declares a document type.
+	 * @param string $body The feed body. XMLReader throws if it's empty.
+	 * @return int|null XMLReader::DOC_TYPE or XMLReader::ELEMENT. Anything else means
+	 *                  the feed couldn't be read that far.
 	 */
-	private function has_decoded_doctype( $body ) {
-		// XMLReader throws for an empty string. The pull reports it as a parse failure.
-		if ( '' === $body ) {
-			return false;
-		}
-
+	private function get_leading_node_type( $body ) {
 		$node_type  = null;
 		$reader     = new XMLReader();
 		$use_errors = libxml_use_internal_errors( true );
@@ -1232,6 +1241,6 @@ class Syndication_WP_XML_Client implements Syndication_Client {
 		libxml_clear_errors();
 		libxml_use_internal_errors( $use_errors );
 
-		return XMLReader::DOC_TYPE === $node_type;
+		return $node_type;
 	}
 }
