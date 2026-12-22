@@ -167,4 +167,41 @@ class PullContentFilteringTest extends WPIntegrationTestCase {
 		$this->assertFalse( has_filter( 'content_save_pre', 'wp_filter_post_kses' ) );
 		$this->assertFalse( has_filter( 'title_save_pre', 'wp_filter_kses' ) );
 	}
+
+	/**
+	 * Some of core's filters already being hooked neither leaves a field unfiltered nor gets them removed.
+	 *
+	 * @dataProvider data_partial_filters
+	 *
+	 * @param string $hook     The hook another plugin filters.
+	 * @param string $callback Core's filter it hooks there.
+	 */
+	public function test_pull_keeps_filters_other_code_added( string $hook, string $callback ): void {
+		$this->become_unfiltered_user();
+		add_filter( $hook, $callback );
+
+		$pulled = $this->pull(
+			array(
+				'post_title'   => '<em onclick="evil()">Dune</em>',
+				'post_content' => '<p onclick="evil()">Body</p>',
+			)
+		);
+
+		$this->assertSame( '<em>Dune</em>', $pulled->post_title );
+		$this->assertSame( '<p>Body</p>', $pulled->post_content );
+		$this->assertSame( 10, has_filter( $hook, $callback ) );
+		$this->assertFalse( has_filter( 'excerpt_save_pre', 'wp_filter_post_kses' ) );
+	}
+
+	/**
+	 * One of core's kses filters on its own.
+	 *
+	 * @return array[]
+	 */
+	public function data_partial_filters(): array {
+		return array(
+			'title only'   => array( 'title_save_pre', 'wp_filter_kses' ),
+			'content only' => array( 'content_save_pre', 'wp_filter_post_kses' ),
+		);
+	}
 }

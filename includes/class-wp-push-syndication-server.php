@@ -1698,21 +1698,33 @@ class WP_Push_Syndication_Server {
 	 * core's filters, rather than filtering the fields first, gives the same
 	 * result as a scheduled pull and copes with wp_insert_post() unslashing.
 	 *
+	 * Filters are added one by one, not with kses_init_filters(), so that only
+	 * the missing ones are removed afterwards and other code's filters stay.
+	 *
 	 * @param array $post Post data. Updates an existing post if it has an ID.
 	 * @return int|WP_Error The post ID, or the error.
 	 */
 	private function save_pulled_post( $post ) {
-		$add_filters = false === has_filter( 'content_save_pre', 'wp_filter_post_kses' );
+		$filters = array(
+			'title_save_pre'            => 'wp_filter_kses',
+			'content_save_pre'          => 'wp_filter_post_kses',
+			'excerpt_save_pre'          => 'wp_filter_post_kses',
+			'content_filtered_save_pre' => 'wp_filter_post_kses',
+		);
+		$added   = array();
 
-		if ( $add_filters ) {
-			kses_init_filters();
+		foreach ( $filters as $hook => $callback ) {
+			if ( false === has_filter( $hook, $callback ) ) {
+				add_filter( $hook, $callback );
+				$added[ $hook ] = $callback;
+			}
 		}
 
 		try {
 			return empty( $post['ID'] ) ? wp_insert_post( $post, true ) : wp_update_post( $post, true );
 		} finally {
-			if ( $add_filters ) {
-				kses_remove_filters();
+			foreach ( $added as $hook => $callback ) {
+				remove_filter( $hook, $callback );
 			}
 		}
 	}
