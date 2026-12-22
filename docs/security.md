@@ -57,7 +57,7 @@ Feed content is treated as untrusted:
 - Only the plugin writes the `syn_post_guid` and `syn_source_site_id` custom fields, which link a pulled post to its feed item. WordPress doesn't show or change them in the Custom Fields box or over XML-RPC, whatever the user's role, except for super admins on multisite. Code that calls `update_post_meta()` can still write them, and values already stored are kept.
 - Pulled posts can only be posts, pages or custom post types with an admin screen, not WordPress's internal types such as templates, global styles and reusable blocks. Other plugins' post types with an admin screen are allowed. The [`syndication_pull_post_types`](hooks.md#syndication_pull_post_types) filter changes the list.
 - XML feeds are parsed without network access, and feeds containing a `DOCTYPE` or entity declarations are refused.
-- Pulled posts are saved like any other post, so WordPress filters their HTML according to the user running the pull. A scheduled pull runs with no user, so the HTML is filtered as for a user without `unfiltered_html`.
+- WordPress filters the HTML of every pulled post as for a user without `unfiltered_html`, whichever user runs the pull. To allow more HTML, such as `iframe` embeds, use WordPress's `wp_kses_allowed_html` filter.
 
 ## Outbound requests
 

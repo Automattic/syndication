@@ -1691,6 +1691,45 @@ class WP_Push_Syndication_Server {
 	}
 
 	/**
+	 * Save a pulled post, filtering its HTML whichever user the pull runs as.
+	 *
+	 * Core only hooks its kses filters when the current user lacks
+	 * unfiltered_html, but feed HTML is untrusted whoever runs the pull. Using
+	 * core's filters, rather than filtering the fields first, gives the same
+	 * result as a scheduled pull and copes with wp_insert_post() unslashing.
+	 *
+	 * Filters are added one by one, not with kses_init_filters(), so that only
+	 * the missing ones are removed afterwards and other code's filters stay.
+	 *
+	 * @param array $post Post data. Updates an existing post if it has an ID.
+	 * @return int|WP_Error The post ID, or the error.
+	 */
+	private function save_pulled_post( $post ) {
+		$filters = array(
+			'title_save_pre'            => 'wp_filter_kses',
+			'content_save_pre'          => 'wp_filter_post_kses',
+			'excerpt_save_pre'          => 'wp_filter_post_kses',
+			'content_filtered_save_pre' => 'wp_filter_post_kses',
+		);
+		$added   = array();
+
+		foreach ( $filters as $hook => $callback ) {
+			if ( false === has_filter( $hook, $callback ) ) {
+				add_filter( $hook, $callback );
+				$added[ $hook ] = $callback;
+			}
+		}
+
+		try {
+			return empty( $post['ID'] ) ? wp_insert_post( $post, true ) : wp_update_post( $post, true );
+		} finally {
+			foreach ( $added as $hook => $callback ) {
+				remove_filter( $hook, $callback );
+			}
+		}
+	}
+
+	/**
 	 * Whether a pulled post may be written with its post type, logging an error if not.
 	 *
 	 * @param array $post    Post data for wp_insert_post() or wp_update_post().
@@ -1920,7 +1959,7 @@ class WP_Push_Syndication_Server {
 							continue;
 						}
 
-						$result = wp_update_post( $post, true );
+						$result = $this->save_pulled_post( $post );
 
 						do_action( 'syn_post_pull_edit_post', $result, $post, $site, $transport_type, $client );
 
@@ -1942,7 +1981,7 @@ class WP_Push_Syndication_Server {
 							continue;
 						}
 
-						$result = wp_insert_post( $post, true );
+						$result = $this->save_pulled_post( $post );
 
 						do_action( 'syn_post_pull_new_post', $result, $post, $site, $transport_type, $client );
 
