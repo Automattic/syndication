@@ -33,7 +33,7 @@ Custom fields on a `syn_site` post:
 | `syn_site_url`, `syn_site_username`, `syn_site_password` | XML-RPC address, username and encrypted password. `syn_site_url` is also the WordPress.com blog URL. |
 | `syn_site_token`, `syn_site_id` | WordPress.com encrypted token and blog ID. |
 | `syn_feed_url` | RSS or XML feed address. |
-| `syn_default_post_type`, `syn_default_post_status`, `syn_default_comment_status`, `syn_default_ping_status`, `syn_default_cat_status` | Feed settings. |
+| `syn_default_post_type`, `syn_default_post_status`, `syn_default_comment_status`, `syn_default_ping_status`, `syn_default_cat_status`, `syn_default_tax_import` | Feed settings. `syn_default_tax_import` is the taxonomy imported categories go into; empty means match existing terms automatically. |
 | `syn_node_config`, `syn_id_field`, `syn_enc_field`, `syn_enc_is_photo` | XML feed mapping. |
 | `syn_last_pull_time` | Timestamp of the last pull, used to order pulls. |
 | `syn_failed_auto_retry_attempts` | Automatic retries used since the last success. |

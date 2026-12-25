@@ -69,7 +69,8 @@ Pulls items from an RSS or Atom feed.
 - **Enter feed URL:** the feed's address.
 - **Select post type:** the post type pulled items become. Only post types an editor could create are offered: posts, pages and custom post types with an admin screen.
 - **Select post status**, **Select comment status** and **Select ping status:** applied to every pulled post.
-- **Select category status:** whether to import the feed's categories as categories.
+- **Select category status:** whether to import the feed's categories at all.
+- **Import categories as:** where imported categories go. **Match existing terms automatically** checks categories, tags and other public taxonomies, and creates a category when nothing matches. Choosing a taxonomy instead puts every feed category into it, creating terms as needed. See [Pulling feeds](pulling.md#rss-feeds).
 
 The connection test fetches and parses the feed, as a pull would.
 
