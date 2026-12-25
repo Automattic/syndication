@@ -73,7 +73,7 @@ Restoring a post from the trash doesn't recreate its remote copies until it's ne
 | Categories and tags | Yes, by name; created on the other site if missing (see below) | Yes, by name |
 | Other taxonomies | No | No |
 | Custom fields | Yes, with exceptions (below) | No |
-| Featured image | Yes, if Syndication is active on the other site | No |
+| Featured image | Yes, if Syndication is active on the other site | Yes, uploaded to the site's media library |
 | Galleries | `[gallery ids="…"]` shortcodes, if Syndication is active on the other site | No |
 | Slug, author, comment and ping status, parent, menu order, sticky, format | No | No |
 
@@ -97,7 +97,11 @@ The other site only stores fields its account is allowed to add. WordPress doesn
 
 The XML-RPC transport sends the address of the full-size image, and the other site downloads it. The image must be reachable from the other site, and the other site must have Syndication active. The image is sent again only when it changes. Removing a post's featured image removes it from the remote copies. Deleting a post doesn't delete its featured image on the other sites.
 
-To send other image fields too, for example from a multiple featured images plugin, use [`syn_xmlrpc_push_thumbnail_metas`](hooks.md#syn_xmlrpc_push_thumbnail_metas). To stop sending featured images, use [`syn_xmlrpc_push_send_thumbnail`](hooks.md#syn_xmlrpc_push_send_thumbnail).
+The WordPress.com REST transport uploads the full-size image to the site's media library and sets it as the featured image. WordPress.com downloads the image from this site, so the address must be reachable from the internet. Images on a private or local site can't be sent. The image is uploaded again only when it changes. Removing a post's featured image clears it on the remote copy. Old uploads stay in the site's media library, and deleting a post doesn't delete them.
+
+If an upload or the follow-up update fails, the post is still pushed and the error is logged. The next push tries the image again, reusing an image that was uploaded but not attached. A filter that sets `featured_image` itself replaces this automatic handling for that push; the next push without the filter sets the source image again. See [`syn_rest_push_filter_new_post_body`](hooks.md#syn_rest_push_filter_new_post_body).
+
+Over XML-RPC, other image fields can be sent too, for example from a multiple featured images plugin, with [`syn_xmlrpc_push_thumbnail_metas`](hooks.md#syn_xmlrpc_push_thumbnail_metas). To stop sending featured images to XML-RPC sites, use [`syn_xmlrpc_push_send_thumbnail`](hooks.md#syn_xmlrpc_push_send_thumbnail). These filters don't affect WordPress.com, which sends only the core featured image.
 
 ### Galleries
 
@@ -117,6 +121,7 @@ Over XML-RPC, writing and reading that field needs an account that can publish p
 ## Limits
 
 - Only categories and tags are sent. Custom taxonomies aren't.
-- WordPress.com REST sends no custom fields, featured images or post type.
+- WordPress.com REST sends no custom fields or post type.
+- WordPress.com has to be able to download the featured image from this site. If it can't, the post is still pushed, the image is skipped, and the error is logged.
 - A push goes site by site in one background run. With many sites, or slow ones, it can take a while.
 - If a site is in two of a post's site groups, the post is pushed to it twice in the same run. The second push updates the copy the first created.
