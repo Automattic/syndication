@@ -29,6 +29,7 @@ require_once __DIR__ . '/includes/class-syndication-logger.php';
 Syndication_Logger::init();
 
 require_once __DIR__ . '/includes/class-syndication-feed-requests.php';
+require_once __DIR__ . '/includes/class-syndication-xpath.php';
 require_once __DIR__ . '/includes/class-wp-push-syndication-server.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
