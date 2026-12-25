@@ -441,6 +441,8 @@ class WP_Push_Syndication_Server {
 
 				<?php do_settings_sections( 'delete_pushed_posts' ); ?>
 
+				<?php do_settings_sections( 'syndication_notifications' ); ?>
+
 				<?php do_settings_sections( 'api_token' ); ?>
 
 				<?php submit_button(); ?>
