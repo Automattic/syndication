@@ -783,7 +783,7 @@ class WP_Push_Syndication_Server {
 		$site_enabled   = get_post_meta( $post->ID, 'syn_site_enabled', true );
 
 		// default values.
-		$transport_type = ! empty( $transport_type ) ? $transport_type : 'WP_XMLRPC';
+		$transport_type = $this->get_effective_transport_type( $transport_type );
 		$transport_mode = ! empty( $transport_mode ) ? $transport_mode : 'pull';
 		$site_enabled   = ! empty( $site_enabled ) ? $site_enabled : 'off';
 
@@ -806,7 +806,48 @@ class WP_Push_Syndication_Server {
 		<?php
 	}
 
+	/**
+	 * The transport the site edit screen shows settings for.
+	 *
+	 * When only one transport is available there is nothing to choose, so it is
+	 * used whether or not the site has one saved. Otherwise a saved transport
+	 * wins, falling back to XML-RPC for a new site.
+	 *
+	 * @param string $saved_transport Transport stored on the site, if any.
+	 * @return string
+	 */
+	private function get_effective_transport_type( $saved_transport ) {
+		$transports = (array) $this->push_syndicate_transports;
+
+		if ( 1 === count( $transports ) ) {
+			return array_key_first( $transports );
+		}
+
+		return ! empty( $saved_transport ) ? $saved_transport : 'WP_XMLRPC';
+	}
+
+	/**
+	 * Render the transport chooser, or the only transport as a hidden field.
+	 *
+	 * @param string $transport_type Transport selected for the site.
+	 * @param string $mode           Transport mode: push or pull.
+	 * @return void
+	 */
 	public function display_transports( $transport_type, $mode ) {
+
+		$transports = (array) $this->push_syndicate_transports;
+
+		if ( 1 === count( $transports ) ) {
+			$key   = array_key_first( $transports );
+			$value = $transports[ $key ];
+			$mode  = array_shift( $value['modes'] );
+
+			// There is nothing to choose, so name the transport and submit it hidden.
+			echo '<p>' . esc_html( $this->get_transport_label( $value['name'], $mode ) ) . '</p>';
+			echo '<input type="hidden" name="transport_type" value="' . esc_attr( $key ) . '" />';
+
+			return;
+		}
 
 		echo '<p><label for="transport_type">' . esc_html__( 'Select a transport type', 'push-syndication' ) . '</label></p>';
 		// TODO: add direction.

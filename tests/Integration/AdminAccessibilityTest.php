@@ -13,6 +13,8 @@ use Yoast\WPTestUtils\WPIntegration\TestCase as WPIntegrationTestCase;
  * Class AdminAccessibilityTest
  *
  * @covers WP_Push_Syndication_Server::add_site_status_metabox
+ * @covers WP_Push_Syndication_Server::add_site_settings_metabox
+ * @covers WP_Push_Syndication_Server::get_effective_transport_type
  * @covers WP_Push_Syndication_Server::display_transports
  * @covers Syndication_WP_XML_Client::display_settings
  * @covers WP_Push_Syndication_Server::load_scripts_and_styles
@@ -26,8 +28,11 @@ use Yoast\WPTestUtils\WPIntegration\TestCase as WPIntegrationTestCase;
  * @covers WP_Push_Syndication_Server::get_api_token
  * @covers WP_Push_Syndication_Server::display_syndicate_settings
  * @covers WP_Push_Syndication_Server::display_apitoken_description
+ * @covers Syndication_WP_RSS_Client::display_settings
  */
 class AdminAccessibilityTest extends WPIntegrationTestCase {
+
+	use RestoresServerState;
 
 	/**
 	 * A site post for the site edit screen meta boxes.
@@ -35,6 +40,13 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 	 * @var \WP_Post
 	 */
 	private $site;
+
+	/**
+	 * Callback limiting the transports a test offers.
+	 *
+	 * @var callable|null
+	 */
+	private $transports_filter;
 
 	/**
 	 * Create the site, and load the admin template functions the meta boxes use.
@@ -55,6 +67,11 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 		unset( $GLOBALS['typenow'] );
 		wp_dequeue_script( 'wp-a11y' );
 		wp_dequeue_style( 'syn-edit-site' );
+
+		if ( $this->transports_filter ) {
+			remove_filter( 'syn_transports', $this->transports_filter );
+			$this->transports_filter = null;
+		}
 
 		parent::tear_down();
 	}
@@ -168,6 +185,32 @@ class AdminAccessibilityTest extends WPIntegrationTestCase {
 		$this->assertNotNull( $select );
 		$this->assertFalse( $select->hasAttribute( 'onchange' ), 'Changing the transport submits the form.' );
 		$this->assertSame( 1, $xpath->query( '//button[@type="submit"]' )->length, 'No button to change the transport.' );
+	}
+
+	/**
+	 * With one transport available there is nothing to choose, so it is submitted
+	 * hidden and its own settings are shown.
+	 */
+	public function test_single_transport_is_hidden_and_its_settings_are_shown(): void {
+		$this->transports_filter = function ( $transports ) {
+			return array( 'WP_RSS' => $transports['WP_RSS'] );
+		};
+		add_filter( 'syn_transports', $this->transports_filter );
+		$this->server()->admin_init();
+
+		$xpath = $this->render(
+			function () {
+				$this->server()->add_site_settings_metabox( $this->site );
+			}
+		);
+
+		$hidden = $xpath->query( '//input[@type="hidden"][@name="transport_type"]' );
+		$this->assertSame( 1, $hidden->length, 'The only transport is not submitted as a hidden field.' );
+		$this->assertSame( 'WP_RSS', $hidden->item( 0 )->getAttribute( 'value' ) );
+
+		$this->assertSame( 0, $xpath->query( '//select[@name="transport_type"]' )->length, 'A one-item transport select was rendered.' );
+		$this->assertSame( 0, $xpath->query( '//button[@type="submit"]' )->length, 'There is nothing to change the transport to.' );
+		$this->assertSame( 1, $xpath->query( '//input[@name="feed_url"]' )->length, 'The only transport\'s settings were not shown.' );
 	}
 
 	/**
