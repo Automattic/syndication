@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Syndication 2.3.0\n"
+"Project-Id-Version: Syndication 2.3.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/push-syndication\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-03T19:59:03+00:00\n"
+"POT-Creation-Date: 2026-12-02T14:50:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: push-syndication\n"
@@ -190,53 +190,45 @@ msgid_plural "Failed %1$s times to reconnect to %2$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-syndication-wp-rest-client.php:167
+#: includes/class-syndication-wp-rest-client.php:162
 msgid "WordPress.com did not return the ID of the new post."
 msgstr ""
 
-#: includes/class-syndication-wp-rest-client.php:327
-msgid "Could not read the URL of the featured image."
-msgstr ""
-
-#: includes/class-syndication-wp-rest-client.php:392
-msgid "WordPress.com did not return the ID of the uploaded image."
-msgstr ""
-
 #. translators: %d: HTTP status code.
-#: includes/class-syndication-wp-rest-client.php:446
+#: includes/class-syndication-wp-rest-client.php:251
 #: includes/class-wp-push-syndication-server.php:668
 #, php-format
 msgid "Unexpected response from WordPress.com (HTTP status %d)."
 msgstr ""
 
 #. translators: 1: URL of the plugin settings page, 2: Screen reader text saying the link opens in a new tab.
-#: includes/class-syndication-wp-rest-client.php:566
+#: includes/class-syndication-wp-rest-client.php:371
 #, php-format
 msgid "To generate the following information automatically, visit the <a href=\"%1$s\" target=\"_blank\">settings page%2$s</a>."
 msgstr ""
 
-#: includes/class-syndication-wp-rest-client.php:568
+#: includes/class-syndication-wp-rest-client.php:373
 #: includes/class-wp-push-syndication-server.php:476
 #: includes/class-wp-push-syndication-server.php:709
 #: includes/class-wp-push-syndication-server.php:979
 msgid "(opens in a new tab)"
 msgstr ""
 
-#: includes/class-syndication-wp-rest-client.php:581
+#: includes/class-syndication-wp-rest-client.php:386
 msgid "Enter API Token"
 msgstr ""
 
-#: includes/class-syndication-wp-rest-client.php:587
+#: includes/class-syndication-wp-rest-client.php:392
 #: includes/class-syndication-wp-xmlrpc-client.php:785
 #: includes/class-wp-push-syndication-server.php:608
 msgid "Leave blank to keep the saved value."
 msgstr ""
 
-#: includes/class-syndication-wp-rest-client.php:590
+#: includes/class-syndication-wp-rest-client.php:395
 msgid "Enter Blog ID"
 msgstr ""
 
-#: includes/class-syndication-wp-rest-client.php:596
+#: includes/class-syndication-wp-rest-client.php:401
 msgid "Enter a valid Blog URL"
 msgstr ""
 

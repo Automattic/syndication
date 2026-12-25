@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-12-02
+
+**Upgrade note:** A feed that redirects to a different host on a private network, to an unusual port, or to a URL with different credentials no longer pulls. Core's `http_request_host_is_external` and `http_allowed_safe_ports` filters allow a host or a port. The `syn_post_guid` and `syn_source_site_id` custom fields can no longer be seen or set in the Custom Fields box or over XML-RPC, except by super admins on multisite; code that uses `update_post_meta()` still can. Over XML-RPC, a destination account that can't publish posts no longer sends or sees the `post_uniqueid` field that the loop guard uses.
+
+### Changed
+
+* Apply core's URL check to feed redirects, and to feeds found by RSS autodiscovery, that lead away from the configured feed's own host. Feeds configured on a private network, on an unusual port or with credentials still pull by @GaryJones in <https://github.com/Automattic/syndication/pull/291>
+* Let only the plugin write the custom fields that link a pulled post to its feed item, `syn_post_guid` and `syn_source_site_id`, and match their names exactly by @GaryJones in <https://github.com/Automattic/syndication/pull/293>
+* Ask for permission to publish posts of a post's type to write its `post_uniqueid` custom field, as the account a site pushes with already needs by @GaryJones in <https://github.com/Automattic/syndication/pull/296>
+* Check an XML-RPC remote copy's status more carefully. If the other site can't be asked whether a copy exists, the plugin now tries the update or delete and records any failure, rather than creating a second copy or skipping the delete. Results are saved before the `syn_post_push_delete_post` action runs for a removal, and `$client` can be `null` in the `syn_post_push_*` actions if it couldn't be created by @GaryJones in <https://github.com/Automattic/syndication/pull/294>
+
+### Fixed
+
+* Keep pushing, updating and deleting on the remaining sites when one site fails. The failure is in Sites → Logs, and an error in code attached to a push hook is logged as `callback_error` by @GaryJones in <https://github.com/Automattic/syndication/pull/294>
+* Treat an unexpected reply from an XML-RPC site as a failed call, including for gallery images, rather than stopping the job or storing a wrong ID by @GaryJones in <https://github.com/Automattic/syndication/pull/294>
+* Always store and send image alt text as plain text. Alt text of any other type stopped the image rendering and the post being pushed. Image details that aren't valid are refused before the image is uploaded by @GaryJones in <https://github.com/Automattic/syndication/pull/292>
+* Keep quotes and backslashes in the titles, captions and descriptions of images received over XML-RPC, and accept images from accounts whose password contains a quote or backslash by @GaryJones in <https://github.com/Automattic/syndication/pull/295>
+* Stop the logger raising a deprecation notice on PHP 8.6 by @GaryJones in <https://github.com/Automattic/syndication/pull/289>
+
+### Maintenance
+
+* Run the tests on WordPress 7.1 and PHP 8.6 by @GaryJones in <https://github.com/Automattic/syndication/pull/284>, <https://github.com/Automattic/syndication/pull/288>, and <https://github.com/Automattic/syndication/pull/290>
+* Run wp-env as one environment on WordPress `master`, with the tests' tables kept apart from the local site's by @GaryJones in <https://github.com/Automattic/syndication/pull/286> and <https://github.com/Automattic/syndication/pull/287>
+* Stop triggering the unit tests on a branch that doesn't exist by @GaryJones in <https://github.com/Automattic/syndication/pull/285>
+
 ## [2.3.0] - 2026-11-16
 
 **Upgrade note:** The upgrade runs on the first request after updating, including cron, so it no longer waits for someone to open wp-admin. It keeps two behaviors that change in this release. Existing XML sites have their post, comment and ping status settings set to what their pulled posts were already getting (until now those settings had no effect), and "Delete pushed posts" is ticked on existing installs, because trashing a post always deleted its remote copies before. Review both after updating. Site logs move to protected meta keys, and a site that is deleted and added again for the same feed now pulls its items as new posts. Admin text now says "site group" instead of "sitegroup", so some translations need updating. A `syn_use_php_error_logging` callback that declares its parameter as `bool` will now receive `null` and must accept it.
@@ -182,6 +207,7 @@ Security release. Sites running 2.2.0 or earlier should update.
 
 Initial release.
 
+[2.3.1]: https://github.com/Automattic/syndication/compare/2.3.0...2.3.1
 [2.3.0]: https://github.com/Automattic/syndication/compare/2.2.2...2.3.0
 [2.2.2]: https://github.com/Automattic/syndication/compare/2.2.1...2.2.2
 [2.2.1]: https://github.com/Automattic/syndication/compare/2.2.0...2.2.1
