@@ -2,21 +2,20 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Syndication 2.3.0\n"
+"Project-Id-Version: Syndication 2.3.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/push-syndication\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-03T17:09:34+00:00\n"
+"POT-Creation-Date: 2026-12-02T14:50:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: push-syndication\n"
 
 #. Plugin Name of the plugin
 #: push-syndication.php
-#: includes/class-syndication-notification-channel-email.php:125
 msgid "Syndication"
 msgstr ""
 
@@ -88,8 +87,6 @@ msgid "Log ID"
 msgstr ""
 
 #: includes/class-syndication-logger-viewer.php:123
-#: includes/class-syndication-notification-channel-email.php:146
-#: includes/class-syndication-notification-channel-slack.php:190
 msgid "Time"
 msgstr ""
 
@@ -98,8 +95,6 @@ msgid "Type"
 msgstr ""
 
 #: includes/class-syndication-logger-viewer.php:125
-#: includes/class-syndication-notification-channel-email.php:147
-#: includes/class-syndication-notification-channel-slack.php:191
 msgid "Status"
 msgstr ""
 
@@ -144,8 +139,6 @@ msgid "Information"
 msgstr ""
 
 #: includes/class-syndication-logger-viewer.php:387
-#: includes/class-syndication-notification-channel-email.php:155
-#: includes/class-syndication-notification-channel-slack.php:194
 msgid "Error"
 msgstr ""
 
@@ -183,177 +176,6 @@ msgstr ""
 msgid "The post_id provided does not exist."
 msgstr ""
 
-#: includes/class-syndication-notification-channel-email.php:30
-msgid "Email"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:57
-msgid "No valid email recipients are saved."
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:69
-msgid "WordPress could not send the email."
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:85
-msgid "Recipients"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:88
-msgid "One address per line, or separate addresses with commas."
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:126
-msgid "(no title)"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:141
-msgid "Event"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:142
-#: includes/class-syndication-notification-channel-slack.php:179
-#: includes/class-wp-push-syndication-server.php:113
-msgid "Site"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:143
-#: includes/class-syndication-notification-channel-slack.php:180
-msgid "Post"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:144
-#: includes/class-syndication-notification-channel-slack.php:181
-msgid "Post type"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:145
-#: includes/class-syndication-notification-channel-slack.php:182
-msgid "Transport"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:147
-#: includes/class-syndication-notification-channel-slack.php:191
-msgid "Succeeded"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:147
-#: includes/class-syndication-notification-channel-slack.php:191
-msgid "Failed"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:151
-#: includes/class-syndication-notification-channel-slack.php:198
-msgid "Remote ID"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-email.php:168
-#: includes/class-syndication-notification-channel-slack.php:186
-msgid "URL"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-slack.php:30
-msgid "Slack"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-slack.php:56
-msgid "No Slack webhook is saved."
-msgstr ""
-
-#. translators: %d: HTTP status code.
-#: includes/class-syndication-notification-channel-slack.php:78
-#, php-format
-msgid "Slack returned HTTP %d."
-msgstr ""
-
-#: includes/class-syndication-notification-channel-slack.php:97
-msgid "Incoming webhook URL"
-msgstr ""
-
-#: includes/class-syndication-notification-channel-slack.php:101
-msgid "Leave blank to keep the saved webhook."
-msgstr ""
-
-#: includes/class-syndication-notification-channel-slack.php:103
-msgid "Create an incoming webhook in Slack and paste its URL here."
-msgstr ""
-
-#: includes/class-syndication-notification-channel-slack.php:139
-msgid "The Slack webhook must be a valid HTTPS URL."
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:55
-msgid "Pushed a new post"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:56
-msgid "Updated a pushed post"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:57
-msgid "Deleted a pushed post"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:58
-msgid "Pulled a new post"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:59
-msgid "Updated a pulled post"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:154
-msgid "Notifications"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:161
-msgid "Notification channels"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:172
-msgid "Send a message when posts are pushed or pulled. A channel that fails is logged against the site and does not stop syndication or the other channels."
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:183
-msgid "No notification channels are available."
-msgstr ""
-
-#. translators: %s: notification channel name.
-#: includes/class-syndication-notification-service.php:207
-#, php-format
-msgid "Enable %s notifications"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:221
-msgid "Send for"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:427
-msgid "The remote copy could not be deleted."
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:437
-msgid "The pulled item could not be saved."
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:438
-msgid "The site did not accept the post."
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:494
-msgid "the channel is not configured"
-msgstr ""
-
-#: includes/class-syndication-notification-service.php:526
-msgid "unknown error"
-msgstr ""
-
-#. translators: 1: channel name, 2: event key, 3: error message.
-#: includes/class-syndication-notification-service.php:540
-#, php-format
-msgid "The %1$s notification channel failed for %2$s: %3$s"
-msgstr ""
-
 #. translators: 1: Current retry number, 2: Maximum number of retries, 3: Site URL, 4: Human-readable time until the retry runs.
 #: includes/class-syndication-site-auto-retry.php:113
 #, php-format
@@ -374,7 +196,7 @@ msgstr ""
 
 #. translators: %d: HTTP status code.
 #: includes/class-syndication-wp-rest-client.php:251
-#: includes/class-wp-push-syndication-server.php:670
+#: includes/class-wp-push-syndication-server.php:668
 #, php-format
 msgid "Unexpected response from WordPress.com (HTTP status %d)."
 msgstr ""
@@ -386,9 +208,9 @@ msgid "To generate the following information automatically, visit the <a href=\"
 msgstr ""
 
 #: includes/class-syndication-wp-rest-client.php:373
-#: includes/class-wp-push-syndication-server.php:478
-#: includes/class-wp-push-syndication-server.php:711
-#: includes/class-wp-push-syndication-server.php:981
+#: includes/class-wp-push-syndication-server.php:476
+#: includes/class-wp-push-syndication-server.php:709
+#: includes/class-wp-push-syndication-server.php:979
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -398,7 +220,7 @@ msgstr ""
 
 #: includes/class-syndication-wp-rest-client.php:392
 #: includes/class-syndication-wp-xmlrpc-client.php:785
-#: includes/class-wp-push-syndication-server.php:610
+#: includes/class-wp-push-syndication-server.php:608
 msgid "Leave blank to keep the saved value."
 msgstr ""
 
@@ -750,9 +572,13 @@ msgstr ""
 msgid "Sites"
 msgstr ""
 
+#: includes/class-wp-push-syndication-server.php:113
+msgid "Site"
+msgstr ""
+
 #: includes/class-wp-push-syndication-server.php:114
-#: includes/class-wp-push-syndication-server.php:758
-#: includes/class-wp-push-syndication-server.php:761
+#: includes/class-wp-push-syndication-server.php:756
+#: includes/class-wp-push-syndication-server.php:759
 msgid "Add Site"
 msgstr ""
 
@@ -854,12 +680,12 @@ msgid "Unknown (%s)"
 msgstr ""
 
 #: includes/class-wp-push-syndication-server.php:248
-#: includes/class-wp-push-syndication-server.php:739
+#: includes/class-wp-push-syndication-server.php:737
 msgid "Disabled"
 msgstr ""
 
 #: includes/class-wp-push-syndication-server.php:250
-#: includes/class-wp-push-syndication-server.php:738
+#: includes/class-wp-push-syndication-server.php:736
 msgid "Enabled"
 msgstr ""
 
@@ -873,8 +699,8 @@ msgid "Push Syndication"
 msgstr ""
 
 #: includes/class-wp-push-syndication-server.php:407
-#: includes/class-wp-push-syndication-server.php:482
-#: includes/class-wp-push-syndication-server.php:988
+#: includes/class-wp-push-syndication-server.php:480
+#: includes/class-wp-push-syndication-server.php:986
 msgid "Select site groups"
 msgstr ""
 
@@ -899,7 +725,7 @@ msgid "Post Types"
 msgstr ""
 
 #: includes/class-wp-push-syndication-server.php:415
-#: includes/class-wp-push-syndication-server.php:558
+#: includes/class-wp-push-syndication-server.php:556
 msgid "Select post types"
 msgstr ""
 
@@ -927,201 +753,201 @@ msgstr ""
 msgid "Pull Now"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:460
+#: includes/class-wp-push-syndication-server.php:458
 msgid "Select the site groups to pull content from"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:477
-#: includes/class-wp-push-syndication-server.php:980
+#: includes/class-wp-push-syndication-server.php:475
+#: includes/class-wp-push-syndication-server.php:978
 msgid "No site groups defined yet. You must group your sites into site groups to syndicate content."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:478
-#: includes/class-wp-push-syndication-server.php:981
+#: includes/class-wp-push-syndication-server.php:476
+#: includes/class-wp-push-syndication-server.php:979
 msgid "Create new"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:503
+#: includes/class-wp-push-syndication-server.php:501
 msgid "Configure options for pulling content"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:516
+#: includes/class-wp-push-syndication-server.php:514
 msgid "Site will be disabled after failure threshold is reached. Set to 0 to disable."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:550
+#: includes/class-wp-push-syndication-server.php:548
 msgid "Select the post types to add support for pushing content"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:579
+#: includes/class-wp-push-syndication-server.php:577
 msgid "Tick the box to delete all the pushed posts when the master post is deleted"
 msgstr ""
 
 #. translators: %s: URL of the WordPress.com page for creating an application.
-#: includes/class-wp-push-syndication-server.php:593
+#: includes/class-wp-push-syndication-server.php:591
 #, php-format
 msgid "To syndicate content to WordPress.com you must <a href=\"%s\">create a new application</a>."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:598
+#: includes/class-wp-push-syndication-server.php:596
 msgid "Enter the Redirect URI as follows"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:628
+#: includes/class-wp-push-syndication-server.php:626
 msgid "Authorization"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:635
+#: includes/class-wp-push-syndication-server.php:633
 msgid "Click the authorize button to generate api token"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:639
-#: includes/class-wp-push-syndication-server.php:679
+#: includes/class-wp-push-syndication-server.php:637
+#: includes/class-wp-push-syndication-server.php:677
 msgid "Authorize"
 msgstr ""
 
 #. translators: %s: Reason the token request failed.
-#: includes/class-wp-push-syndication-server.php:674
+#: includes/class-wp-push-syndication-server.php:672
 #, php-format
 msgid "Error retrieving API token: %s"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:675
+#: includes/class-wp-push-syndication-server.php:673
 msgid "Please authorize again."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:691
+#: includes/class-wp-push-syndication-server.php:689
 msgid "Access token"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:695
+#: includes/class-wp-push-syndication-server.php:693
 msgid "Blog ID"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:699
+#: includes/class-wp-push-syndication-server.php:697
 msgid "Blog URL"
 msgstr ""
 
 #. translators: %s: Link to WordPress.com.
-#: includes/class-wp-push-syndication-server.php:710
+#: includes/class-wp-push-syndication-server.php:708
 #, php-format
 msgid "Enter the above details in the relevant fields when registering a %s site."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:724
+#: includes/class-wp-push-syndication-server.php:722
 msgid "Site Settings"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:726
+#: includes/class-wp-push-syndication-server.php:724
 msgid "Site Status"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:736
+#: includes/class-wp-push-syndication-server.php:734
 msgid "Status:"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:749
+#: includes/class-wp-push-syndication-server.php:747
 msgid "Move to Trash"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:768
-#: includes/class-wp-push-syndication-server.php:769
+#: includes/class-wp-push-syndication-server.php:766
+#: includes/class-wp-push-syndication-server.php:767
 msgid "Update"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:801
-#: includes/class-wp-push-syndication-server.php:923
+#: includes/class-wp-push-syndication-server.php:799
+#: includes/class-wp-push-syndication-server.php:921
 msgid "Transport class not found!"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:813
+#: includes/class-wp-push-syndication-server.php:811
 msgid "Select a transport type"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:825
+#: includes/class-wp-push-syndication-server.php:823
 msgid "Change transport"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:837
+#: includes/class-wp-push-syndication-server.php:835
 msgctxt "transport mode"
 msgid "push"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:838
+#: includes/class-wp-push-syndication-server.php:836
 msgctxt "transport mode"
 msgid "pull"
 msgstr ""
 
 #. translators: 1: Client name, 2: Client mode.
-#: includes/class-wp-push-syndication-server.php:843
+#: includes/class-wp-push-syndication-server.php:841
 #, php-format
 msgid "%1$s (%2$s)"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:924
+#: includes/class-wp-push-syndication-server.php:922
 msgid "Connection Successful!"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:925
+#: includes/class-wp-push-syndication-server.php:923
 msgid "Something went wrong when connecting to the site. Site disabled."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:928
+#: includes/class-wp-push-syndication-server.php:926
 msgid "Invalid URL."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:929
+#: includes/class-wp-push-syndication-server.php:927
 msgid "You do not have sufficient capability to perform this action."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:930
+#: includes/class-wp-push-syndication-server.php:928
 msgid "Bad login/pass combination."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:931
+#: includes/class-wp-push-syndication-server.php:929
 msgid "XML-RPC services are disabled on this site."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:932
+#: includes/class-wp-push-syndication-server.php:930
 msgid "Transport error. Invalid endpoint"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:933
+#: includes/class-wp-push-syndication-server.php:931
 msgid "Something went wrong when connecting to the site."
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:936
+#: includes/class-wp-push-syndication-server.php:934
 msgid "Invalid URL"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:956
+#: includes/class-wp-push-syndication-server.php:954
 msgid "Syndicate"
 msgstr ""
 
 #. translators: %s: source site hostname
-#: includes/class-wp-push-syndication-server.php:1015
+#: includes/class-wp-push-syndication-server.php:1013
 #, php-format
 msgid "Source: %s"
 msgstr ""
 
 #. translators: %s: Post type name.
-#: includes/class-wp-push-syndication-server.php:1718
+#: includes/class-wp-push-syndication-server.php:1716
 #, php-format
 msgid "skipping post with disallowed post type %s"
 msgstr ""
 
 #. translators: %s: Transport type of the site.
-#: includes/class-wp-push-syndication-server.php:1751
+#: includes/class-wp-push-syndication-server.php:1749
 #, php-format
 msgid "skipping site with unknown transport type \"%s\""
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1770
+#: includes/class-wp-push-syndication-server.php:1768
 msgid "Pull Time Interval"
 msgstr ""
 
 #. translators: 1: Site post ID, 2: Number of posts in the feed.
-#: includes/class-wp-push-syndication-server.php:1883
+#: includes/class-wp-push-syndication-server.php:1881
 #, php-format
 msgid "starting import for site id %1$d with %2$s post"
 msgid_plural "starting import for site id %1$d with %2$s posts"
@@ -1129,20 +955,20 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: Site post ID.
-#: includes/class-wp-push-syndication-server.php:1890
+#: includes/class-wp-push-syndication-server.php:1888
 #, php-format
 msgid "no posts for site id %d"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1901
+#: includes/class-wp-push-syndication-server.php:1899
 msgid "skipping post no guid"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1909
-#: includes/class-wp-push-syndication-server.php:1935
+#: includes/class-wp-push-syndication-server.php:1907
+#: includes/class-wp-push-syndication-server.php:1933
 msgid "skipping post per syn_pre_pull_edit_post_shortcircuit"
 msgstr ""
 
-#: includes/class-wp-push-syndication-server.php:1914
+#: includes/class-wp-push-syndication-server.php:1912
 msgid "skipping post update per update_pulled_posts setting"
 msgstr ""
