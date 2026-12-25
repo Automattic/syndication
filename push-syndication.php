@@ -55,7 +55,7 @@ require_once __DIR__ . '/includes/interface-syndication-encryptor.php';
 require_once __DIR__ . '/includes/class-syndication-encryptor-mcrypt.php';
 require_once __DIR__ . '/includes/class-syndication-encryptor-openssl.php';
 
-// On PHP 7.1 mcrypt is available, but will throw a deprecated error if its used. Therefore, checking for the
+// On PHP 7.1 mcrypt is available, but will throw a deprecated error if it's used. Therefore, checking for the
 // PHP version, instead of checking for mcrypt is a better approach.
 if ( ! defined( 'PHP_VERSION_ID' ) || PHP_VERSION_ID < 70100 ) {
 	$syndication_encryption = new Syndication_Encryption( new Syndication_Encryptor_MCrypt() );
