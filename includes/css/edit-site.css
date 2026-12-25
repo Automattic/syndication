@@ -2,3 +2,23 @@
 	width: 5em;
 	text-align: center;
 }
+
+.syn-xpath-test-spinner {
+	float: none;
+	margin: 0 0 0 4px;
+	vertical-align: middle;
+}
+
+.syn-xpath-test-results h4 {
+	margin: 1.5em 0 0.5em;
+}
+
+.syn-xpath-test-results table {
+	margin-bottom: 1em;
+}
+
+.syn-xpath-test-results th {
+	width: 14em;
+	font-weight: 600;
+	vertical-align: top;
+}

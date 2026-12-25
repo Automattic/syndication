@@ -104,6 +104,14 @@ If you save a mapping like that, it's dropped and the settings screen lists it.
 
 Every post pulled from an XML feed also gets these custom fields: `is_update` (the time of the pull), `position` (the item's position in the feed, unless mapped), and `enc_field` (the name set in **Enter meta name for enclosures**, if any).
 
+### Test a mapping
+
+**Test mappings**, under **XPath-to-Data Mapping**, fetches the feed and shows what the settings on screen would produce. It uses the values in the form, saved or not, so you can correct an expression and try again without saving.
+
+The result lists the first five items, how many items the post root matched, and the post fields, custom fields, taxonomy terms and enclosures each item would get. A mapping that saving would refuse, such as a custom field key starting with an underscore, is listed as a warning instead of being applied.
+
+Nothing is saved or imported by a test, and the test doesn't add anything to the site's log. If the feed can't be fetched, the post root matches nothing or an XPath isn't valid, the reason is shown in place of the items.
+
 ### Enclosures
 
 Enclosures are repeated elements inside each item, such as photos. To import them:
