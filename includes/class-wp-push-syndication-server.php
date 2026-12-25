@@ -285,6 +285,63 @@ class WP_Push_Syndication_Server {
 		// register settings.
 		register_setting( 'push_syndicate_settings', 'push_syndicate_settings', array( $this, 'push_syndicate_settings_validate' ) );
 		register_setting( 'push_syndicate_settings', 'push_syndication_max_pull_attempts', array( $this, 'validate_max_pull_attempts' ) );
+
+		foreach ( (array) $this->push_syndicate_settings['selected_post_types'] as $post_type ) {
+			add_filter( "manage_{$post_type}_posts_columns", array( $this, 'add_post_sitegroups_column' ) );
+			add_action( "manage_{$post_type}_posts_custom_column", array( $this, 'display_post_sitegroups_column' ), 10, 2 );
+		}
+	}
+
+	/**
+	 * Add a Site Groups column to the list of a post type that can be pushed.
+	 *
+	 * @param array $columns List table columns.
+	 * @return array Columns.
+	 */
+	public function add_post_sitegroups_column( $columns ) {
+		if ( $this->current_user_can_syndicate() ) {
+			$columns['syn_sitegroups'] = _x( 'Site Groups', 'column name', 'push-syndication' );
+		}
+		return $columns;
+	}
+
+	/**
+	 * Print the site groups ticked in a post's Syndicate meta box.
+	 *
+	 * @param string $column_name Column being displayed.
+	 * @param int    $post_id     Post ID.
+	 * @return void
+	 */
+	public function display_post_sitegroups_column( $column_name, $post_id ) {
+		if ( 'syn_sitegroups' !== $column_name ) {
+			return;
+		}
+
+		$slugs = get_post_meta( $post_id, '_syn_selected_sitegroups', true );
+		$names = array();
+		if ( ! empty( $slugs ) && is_array( $slugs ) ) {
+			// The same query on every row, so the term query cache answers all but the first.
+			$sitegroups = get_terms(
+				array(
+					'taxonomy'   => 'syn_sitegroup',
+					'hide_empty' => false,
+				)
+			);
+			if ( ! is_wp_error( $sitegroups ) ) {
+				foreach ( $sitegroups as $sitegroup ) {
+					if ( in_array( $sitegroup->slug, $slugs, true ) ) {
+						$names[] = $sitegroup->name;
+					}
+				}
+			}
+		}
+
+		if ( empty( $names ) ) {
+			echo '<span aria-hidden="true">&#8212;</span><span class="screen-reader-text">' . esc_html__( 'None', 'push-syndication' ) . '</span>';
+			return;
+		}
+
+		echo esc_html( implode( ', ', $names ) );
 	}
 
 	public function load_scripts_and_styles( $hook ) {
@@ -297,6 +354,9 @@ class WP_Push_Syndication_Server {
 				// The XML client's mapping rows announce changes with wp.a11y.speak().
 				wp_enqueue_script( 'wp-a11y' );
 			}
+		} elseif ( in_array( $hook, array( 'post.php', 'post-new.php' ), true ) && in_array( $typenow, (array) $this->push_syndicate_settings['selected_post_types'], true ) && $this->current_user_can_syndicate() ) {
+			wp_enqueue_script( 'syn-syndicate-metabox', plugins_url( 'js/syndicate-metabox.js', __FILE__ ), array( 'wp-a11y', 'wp-i18n' ), $this->version, true );
+			wp_set_script_translations( 'syn-syndicate-metabox', 'push-syndication' );
 		}
 	}
 
@@ -974,7 +1034,7 @@ class WP_Push_Syndication_Server {
 		);
 
 		// if there are no sitegroups defined return.
-		if ( empty( $sitegroups ) ) {
+		if ( empty( $sitegroups ) || is_wp_error( $sitegroups ) ) {
 			echo '<p>' . esc_html__( 'No site groups defined yet. You must group your sites into site groups to syndicate content.', 'push-syndication' ) . '</p>';
 			echo '<p><a href="' . esc_url( get_admin_url() . 'edit-tags.php?taxonomy=syn_sitegroup&post_type=syn_site' ) . '" target="_blank" >' . esc_html__( 'Create new', 'push-syndication' ) . ' <span class="screen-reader-text">' . esc_html__( '(opens in a new tab)', 'push-syndication' ) . '</span></a></p>';
 			return;
@@ -983,23 +1043,41 @@ class WP_Push_Syndication_Server {
 		$selected_sitegroups = get_post_meta( $post->ID, '_syn_selected_sitegroups', true );
 		$selected_sitegroups = ! empty( $selected_sitegroups ) ? $selected_sitegroups : array();
 
+		// Long lists show the first few site groups and fold the rest away.
+		$visible_sitegroups = array_slice( $sitegroups, 0, 5 );
+		$more_sitegroups    = array_slice( $sitegroups, 5 );
+
 		echo '<fieldset><legend class="screen-reader-text">' . esc_html__( 'Select site groups', 'push-syndication' ) . '</legend>';
-		echo '<ul>';
 
-		foreach ( $sitegroups as $sitegroup ) {
-
-			?>
-			<li>
-				<label>
-					<input type="checkbox" name="selected_sitegroups[]" value="<?php echo esc_html( $sitegroup->slug ); ?>" <?php $this->checked_array( $sitegroup->slug, $selected_sitegroups ); ?> />
-					<?php echo esc_html( $sitegroup->name ); ?>
-				</label>
-				<p> <?php echo esc_html( $sitegroup->description ); ?> </p>
-			</li>
-			<?php
+		if ( count( $sitegroups ) > 1 ) {
+			// Hidden until the script that makes the buttons work has loaded.
+			echo '<p class="syn-sitegroup-bulk" hidden>';
+			echo '<button type="button" class="button-link" data-syn-check="1">' . esc_html__( 'Select all', 'push-syndication' ) . '</button> <span aria-hidden="true">|</span> ';
+			echo '<button type="button" class="button-link" data-syn-check="0">' . esc_html__( 'Clear all', 'push-syndication' ) . '</button>';
+			echo '</p>';
 		}
 
-		echo '</ul></fieldset>';
+		echo '<ul>';
+		foreach ( $visible_sitegroups as $sitegroup ) {
+			$this->render_sitegroup_checkbox( $sitegroup, $selected_sitegroups );
+		}
+		echo '</ul>';
+
+		if ( ! empty( $more_sitegroups ) ) {
+			// Keep a ticked site group in sight, so it isn't pushed to unnoticed.
+			$open = ! empty( array_intersect( wp_list_pluck( $more_sitegroups, 'slug' ), $selected_sitegroups ) );
+
+			echo '<details' . ( $open ? ' open' : '' ) . '><summary>';
+			/* translators: %d: number of hidden site groups */
+			echo esc_html( sprintf( _n( 'Show %d more site group', 'Show %d more site groups', count( $more_sitegroups ), 'push-syndication' ), count( $more_sitegroups ) ) );
+			echo '</summary><ul>';
+			foreach ( $more_sitegroups as $sitegroup ) {
+				$this->render_sitegroup_checkbox( $sitegroup, $selected_sitegroups );
+			}
+			echo '</ul></details>';
+		}
+
+		echo '</fieldset>';
 
 		$post_source = get_post_meta( $post->ID, 'syn_source_url', true );
 		if ( ! empty( $post_source ) ) {
@@ -1017,6 +1095,25 @@ class WP_Push_Syndication_Server {
 				);
 			}
 		}
+	}
+
+	/**
+	 * Print one site group checkbox of the Syndicate meta box.
+	 *
+	 * @param WP_Term $sitegroup           Site group.
+	 * @param array   $selected_sitegroups Slugs of the site groups the post is pushed to.
+	 * @return void
+	 */
+	private function render_sitegroup_checkbox( $sitegroup, $selected_sitegroups ) {
+		?>
+		<li>
+			<label>
+				<input type="checkbox" name="selected_sitegroups[]" value="<?php echo esc_attr( $sitegroup->slug ); ?>" <?php $this->checked_array( $sitegroup->slug, $selected_sitegroups ); ?> />
+				<?php echo esc_html( $sitegroup->name ); ?>
+			</label>
+			<p> <?php echo esc_html( $sitegroup->description ); ?> </p>
+		</li>
+		<?php
 	}
 
 	public function checked_array( $value, $group ) {
