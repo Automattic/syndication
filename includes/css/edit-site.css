@@ -2,3 +2,57 @@
 	width: 5em;
 	text-align: center;
 }
+
+.syn-transport-choices {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+	gap: 12px;
+	max-width: 900px;
+	margin: 16px 0 24px;
+	padding: 0;
+	list-style: none;
+}
+
+.syn-transport-choices li {
+	margin: 0;
+}
+
+.syn-transport-choice {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	box-sizing: border-box;
+	height: 100%;
+	padding: 16px;
+	border: 1px solid #8c8f94;
+	border-radius: 2px;
+	background: #fff;
+	color: #1d2327;
+	text-decoration: none;
+}
+
+.syn-transport-choice:hover {
+	border-color: #2271b1;
+	background: #f6f7f7;
+}
+
+.syn-transport-choice:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: 2px solid transparent;
+}
+
+.syn-transport-choice-name {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.syn-transport-choice-mode {
+	color: #646970;
+	font-size: 13px;
+}
+
+.syn-transport-selected {
+	margin-bottom: 16px;
+}

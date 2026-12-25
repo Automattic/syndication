@@ -46,6 +46,7 @@ class WP_Push_Syndication_Server {
 
 		// defining sites.
 		add_action( 'save_post', array( $this, 'save_site_settings' ) );
+		add_filter( 'wp_insert_post_data', array( $this, 'guard_site_submission' ) );
 
 		// loading necessary styles and scripts.
 		add_action( 'admin_enqueue_scripts', array( $this, 'load_scripts_and_styles' ) );
@@ -718,9 +719,27 @@ class WP_Push_Syndication_Server {
 		) . '</p>';
 	}
 
-	public function site_metaboxes() {
+	/**
+	 * Register the site settings and status meta boxes.
+	 *
+	 * @param WP_Post|null $post Site being edited. Defaults to the current post.
+	 */
+	public function site_metaboxes( $post = null ) {
+		$post = get_post( $post );
+
 		add_meta_box( 'sitediv', __( 'Site Settings', 'push-syndication' ), array( $this, 'add_site_settings_metabox' ), 'syn_site', 'normal', 'high' );
 		remove_meta_box( 'submitdiv', 'syn_site', 'side' );
+
+		// While the transport is still being chosen, only offer that choice. The
+		// title, site groups and status would be lost on the reload, and a site
+		// saved here would have no transport.
+		if ( $this->is_choosing_transport( $post ) ) {
+			remove_post_type_support( 'syn_site', 'title' );
+			remove_meta_box( 'syn_sitegroupdiv', 'syn_site', 'side' );
+			remove_meta_box( 'slugdiv', 'syn_site', 'normal' );
+			return;
+		}
+
 		add_meta_box( 'submitdiv', __( 'Site Status', 'push-syndication' ), array( $this, 'add_site_status_metabox' ), 'syn_site', 'side', 'high' );
 	}
 
@@ -779,6 +798,12 @@ class WP_Push_Syndication_Server {
 
 		global $post;
 
+		// A new site chooses its transport before any settings are shown.
+		if ( $this->is_new_site( $post ) ) {
+			$this->display_new_site_settings( $post );
+			return;
+		}
+
 		$transport_type = get_post_meta( $post->ID, 'syn_transport_type', true );
 		$site_enabled   = get_post_meta( $post->ID, 'syn_site_enabled', true );
 
@@ -806,6 +831,152 @@ class WP_Push_Syndication_Server {
 		<?php
 	}
 
+	/**
+	 * Whether the post is a site that has not been saved yet.
+	 *
+	 * WordPress gives a new post the auto-draft status until it is published.
+	 *
+	 * @param WP_Post $post Post being edited.
+	 * @return bool
+	 */
+	private function is_new_site( $post ) {
+		return $post instanceof WP_Post && 'syn_site' === $post->post_type && 'auto-draft' === $post->post_status;
+	}
+
+	/**
+	 * Whether a new site is still on the first step, choosing its transport.
+	 *
+	 * @param WP_Post $post Post being edited.
+	 * @return bool
+	 */
+	private function is_choosing_transport( $post ) {
+		return $this->is_new_site( $post ) && '' === $this->get_new_site_transport();
+	}
+
+	/**
+	 * Transport a new site is set up with, taken from the URL.
+	 *
+	 * The transport only decides which settings are shown here. Saving still
+	 * checks the posted value against the registered transports.
+	 *
+	 * @return string Transport type, or an empty string if one still has to be chosen.
+	 */
+	private function get_new_site_transport() {
+		$transports = $this->push_syndicate_transports;
+
+		if ( empty( $transports ) ) {
+			return '';
+		}
+
+		// There is nothing to choose when the site only has one transport.
+		if ( 1 === count( $transports ) ) {
+			return (string) array_key_first( $transports );
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display choice, checked against the registered transports below.
+		$requested = isset( $_GET['syn_transport'] ) ? sanitize_text_field( wp_unslash( $_GET['syn_transport'] ) ) : '';
+
+		return isset( $transports[ $requested ] ) ? $requested : '';
+	}
+
+	/**
+	 * Settings for a site that has not been created yet.
+	 *
+	 * @param WP_Post $post Site being created.
+	 */
+	private function display_new_site_settings( $post ) {
+		wp_nonce_field( 'syn_save_site_settings', 'site_settings_noncename' );
+
+		$transport_type = $this->get_new_site_transport();
+
+		if ( '' === $transport_type ) {
+			$this->display_transport_choices();
+			return;
+		}
+
+		$transport = $this->push_syndicate_transports[ $transport_type ];
+		$mode      = isset( $transport['modes'][0] ) ? $transport['modes'][0] : '';
+		$label     = $this->get_transport_label( $transport['name'], $mode );
+
+		if ( count( $this->push_syndicate_transports ) > 1 ) {
+			echo '<p class="description" id="syn-transport-change-note">' . esc_html__( 'Changing the transport clears the fields you have entered.', 'push-syndication' ) . '</p>';
+		}
+
+		echo '<p class="syn-transport-selected">';
+		printf(
+			wp_kses(
+				/* translators: %s: Transport name and mode, such as "RSS (pull)". */
+				__( 'Creating a site with %s.', 'push-syndication' ),
+				array( 'strong' => array() )
+			),
+			'<strong>' . esc_html( $label ) . '</strong>'
+		);
+
+		if ( count( $this->push_syndicate_transports ) > 1 ) {
+			printf(
+				' <a href="%1$s" aria-describedby="syn-transport-change-note">%2$s</a>',
+				esc_url( $this->get_new_site_url() ),
+				esc_html__( 'Choose another transport', 'push-syndication' )
+			);
+		}
+
+		echo '</p>';
+
+		echo '<input type="hidden" name="transport_type" value="' . esc_attr( $transport_type ) . '" />';
+
+		try {
+			Syndication_Client_Factory::display_client_settings( $post, $transport_type );
+		} catch ( Exception $e ) {
+			esc_html_e( 'Transport class not found!', 'push-syndication' );
+		}
+
+		echo '<div class="clear"></div>';
+	}
+
+	/**
+	 * Offer each registered transport as a link to its settings.
+	 */
+	private function display_transport_choices() {
+		echo '<h3>' . esc_html__( 'Choose a transport', 'push-syndication' ) . '</h3>';
+
+		if ( empty( $this->push_syndicate_transports ) ) {
+			echo '<p>' . esc_html__( 'No transports are available.', 'push-syndication' ) . '</p>';
+			return;
+		}
+
+		echo '<p>' . esc_html__( 'Choose how this site connects. Its settings are shown on the next step.', 'push-syndication' ) . '</p>';
+		echo '<ul class="syn-transport-choices">';
+
+		foreach ( $this->push_syndicate_transports as $type => $transport ) {
+			$mode = isset( $transport['modes'][0] ) ? $transport['modes'][0] : '';
+
+			printf(
+				'<li><a class="syn-transport-choice" href="%1$s"><span class="syn-transport-choice-name">%2$s</span><span class="syn-transport-choice-mode">(%3$s)</span></a></li>',
+				esc_url( $this->get_new_site_url( $type ) ),
+				esc_html( $transport['name'] ),
+				esc_html( $this->get_transport_mode_label( $mode ) )
+			);
+		}
+
+		echo '</ul>';
+	}
+
+	/**
+	 * URL of the Add Site screen, optionally for one transport.
+	 *
+	 * @param string $transport_type Transport to select. Optional.
+	 * @return string
+	 */
+	private function get_new_site_url( $transport_type = '' ) {
+		$args = array( 'post_type' => 'syn_site' );
+
+		if ( '' !== $transport_type ) {
+			$args['syn_transport'] = $transport_type;
+		}
+
+		return add_query_arg( $args, admin_url( 'post-new.php' ) );
+	}
+
 	public function display_transports( $transport_type, $mode ) {
 
 		echo '<p><label for="transport_type">' . esc_html__( 'Select a transport type', 'push-syndication' ) . '</label></p>';
@@ -831,17 +1002,64 @@ class WP_Push_Syndication_Server {
 	 * @return string
 	 */
 	private function get_transport_label( $name, $mode ) {
+		return sprintf(
+			/* translators: 1: Client name, 2: Client mode. */
+			__( '%1$s (%2$s)', 'push-syndication' ),
+			$name,
+			$this->get_transport_mode_label( $mode )
+		);
+	}
+
+	/**
+	 * Label a transport mode, as shown in the admin.
+	 *
+	 * @param string $mode Client mode: push or pull.
+	 * @return string
+	 */
+	private function get_transport_mode_label( $mode ) {
 		$mode_labels = array(
 			'push' => _x( 'push', 'transport mode', 'push-syndication' ),
 			'pull' => _x( 'pull', 'transport mode', 'push-syndication' ),
 		);
 
-		return sprintf(
-			/* translators: 1: Client name, 2: Client mode. */
-			__( '%1$s (%2$s)', 'push-syndication' ),
-			$name,
-			isset( $mode_labels[ $mode ] ) ? $mode_labels[ $mode ] : $mode
-		);
+		return isset( $mode_labels[ $mode ] ) ? $mode_labels[ $mode ] : $mode;
+	}
+
+	/**
+	 * Do not publish a site from the site settings form without a transport.
+	 *
+	 * The Add Site screen only offers the save button once a transport is
+	 * chosen, but a crafted or partial form submission still reaches core. If
+	 * the transport is missing here, the settings save below would only return
+	 * early and leave a site that has no transport at all.
+	 *
+	 * @param array $data Post data about to be inserted.
+	 * @return array
+	 */
+	public function guard_site_submission( $data ) {
+		if ( 'syn_site' !== $data['post_type'] || 'publish' !== $data['post_status'] ) {
+			return $data;
+		}
+
+		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+			return $data;
+		}
+
+		// Only guard submissions of this form, not CLI, imports or other code
+		// that creates a site and then sets its transport in post meta.
+		if ( ! isset( $_POST['site_settings_noncename'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['site_settings_noncename'] ) ), 'syn_save_site_settings' ) ) {
+			return $data;
+		}
+
+		$transport_type = isset( $_POST['transport_type'] ) ? sanitize_text_field( wp_unslash( $_POST['transport_type'] ) ) : '';
+
+		if ( isset( $this->push_syndicate_transports[ $transport_type ] ) ) {
+			return $data;
+		}
+
+		wp_die( esc_html__( 'A site needs a valid transport before it can be added.', 'push-syndication' ), 400 );
+
+		return $data;
 	}
 
 	/**
