@@ -133,4 +133,21 @@ class SettingsValidationTest extends WPIntegrationTestCase {
 		$this->assertSame( 'off', $settings['delete_pushed_posts'] );
 		$this->assertSame( 'on', $settings['update_pulled_posts'] );
 	}
+
+	/**
+	 * Test the non-public post types option is normalised and defaults to off.
+	 */
+	public function test_non_public_post_types_option_is_normalised(): void {
+		$enabled = $this->server->push_syndicate_settings_validate(
+			array( 'include_non_public_post_types' => 'on' )
+		);
+		$invalid = $this->server->push_syndicate_settings_validate(
+			array( 'include_non_public_post_types' => 'yes' )
+		);
+		$omitted = $this->server->push_syndicate_settings_validate( array() );
+
+		$this->assertSame( 'on', $enabled['include_non_public_post_types'] );
+		$this->assertSame( 'off', $invalid['include_non_public_post_types'] );
+		$this->assertSame( 'off', $omitted['include_non_public_post_types'] );
+	}
 }
