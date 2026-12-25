@@ -297,6 +297,38 @@ class LoggerTest extends WPIntegrationTestCase {
 	}
 
 	/**
+	 * Logs go to post meta only and never to the same-named options.
+	 *
+	 * Pre-seeding the options with known values catches any write to them: the removed
+	 * option branch always reset or incremented these values on each log entry. The
+	 * option values have nothing to do with the unprotected post meta keys of the same
+	 * name, which are still read for upgrade compatibility.
+	 *
+	 * @covers Syndication_Logger::log_post_error
+	 * @covers Syndication_Logger::log_post_success
+	 */
+	public function test_logging_leaves_the_same_named_options_untouched(): void {
+		$site_id = $this->factory()->post->create( array( 'post_type' => 'syn_site' ) );
+
+		$option_entries = array( array( 'msg_type' => 'info', 'message' => 'Existing option value' ) );
+		update_option( 'syn_log', $option_entries );
+		update_option( 'syn_log_errors', 7 );
+		update_option( 'syn_log_errors_overall', 11 );
+
+		Syndication_Logger::log_post_error( $site_id, 'error', 'Failed' );
+		Syndication_Logger::log_post_success( $site_id, 'ok', 'Pushed' );
+
+		$log = get_post_meta( $site_id, '_syn_log', true );
+		$this->assertSame( array( 'Failed', 'Pushed' ), wp_list_pluck( $log, 'message' ) );
+		$this->assertSame( 0, (int) get_post_meta( $site_id, '_syn_log_errors', true ) );
+		$this->assertSame( 1, (int) get_post_meta( $site_id, '_syn_log_errors_overall', true ) );
+
+		$this->assertSame( $option_entries, get_option( 'syn_log' ) );
+		$this->assertSame( 7, (int) get_option( 'syn_log_errors' ) );
+		$this->assertSame( 11, (int) get_option( 'syn_log_errors_overall' ) );
+	}
+
+	/**
 	 * Logging before the upgrade routine has run carries the existing history forward.
 	 *
 	 * @covers Syndication_Logger::log_post_error
