@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Syndication 2.3.0\n"
+"Project-Id-Version: Syndication 2.3.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/push-syndication\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-03T15:50:45+00:00\n"
+"POT-Creation-Date: 2026-12-02T14:50:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: push-syndication\n"
@@ -168,11 +168,11 @@ msgstr ""
 msgid "Unexpected %1$s in %2$s on line %3$d."
 msgstr ""
 
-#: includes/class-syndication-logger.php:401
-msgid "You need to provide a valid post ID to log to."
+#: includes/class-syndication-logger.php:405
+msgid "You need to provide a valid post_id or use log_option instead"
 msgstr ""
 
-#: includes/class-syndication-logger.php:406
+#: includes/class-syndication-logger.php:410
 msgid "The post_id provided does not exist."
 msgstr ""
 
