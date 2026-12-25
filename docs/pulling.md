@@ -93,7 +93,7 @@ How conflicts are resolved:
 
 Dates mapped to `post_date` or `post_date_gmt` must be in `YYYY-MM-DD HH:MM:SS` form; other formats, such as RSS's `pubDate`, make the item fail to save. Convert them with the [`syn_pull_new_post`](hooks.md#syn_pull_new_post) and [`syn_pull_edit_post`](hooks.md#syn_pull_edit_post) filters.
 
-When an XPath matches nothing for an item, that field is left out: a new post gets WordPress's default, and an updated post keeps its current value. An XPath that isn't valid stops the pull, and the error names the expression.
+When an XPath matches nothing for an item, that field is left out: a new post gets WordPress's default, and an updated post keeps its current value. An XPath with invalid syntax is refused when you save the mapping, and it stops a pull if one reaches the feed, with an error naming the expression.
 
 Some fields can't be mapped:
 
@@ -101,6 +101,13 @@ Some fields can't be mapped:
 - **Post fields:** `ID` and `import_id`, which would let the feed choose which existing post to overwrite.
 
 If you save a mapping like that, it's dropped and the settings screen lists it.
+
+The settings are checked when you save them, so a mistake shows on the screen instead of waiting for a pull to fail:
+
+- A post type, post status, comment status or ping status the pull can't use is refused, and the previous value is kept.
+- An XPath with invalid syntax drops its row, and the screen names the expression. `string(...)` constants, the `syn:` prefix and prefixes such as `media:` are accepted in mapping rows; `string(...)` is not accepted for the post root or enclosure parent.
+- Saving checks syntax against an empty document, not against your feed. An expression that passes save-time validation can still fail when it is evaluated during a pull, for example if it uses a prefix your feed does not declare.
+- A feed needs a mapping to `post_title`, and a unique ID: either a mapping to the `post_guid` post field, or a mapping to the custom field named as the unique post identifier. A pull skips items with no unique ID, and a post with no title isn't useful, so the screen warns when either mapping is missing.
 
 Every post pulled from an XML feed also gets these custom fields: `is_update` (the time of the pull), `position` (the item's position in the feed, unless mapped), and `enc_field` (the name set in **Enter meta name for enclosures**, if any).
 
