@@ -28,9 +28,10 @@ Custom fields on a `syn_site` post:
 
 | Key | Holds |
 | --- | --- |
-| `syn_transport_type` | The transport ID: `WP_XMLRPC`, `WP_REST`, `WP_RSS` or `WP_XML`. |
+| `syn_transport_type` | The transport ID: `WP_XMLRPC`, `WP_CORE_REST`, `WP_REST`, `WP_RSS` or `WP_XML`. |
 | `syn_site_enabled` | `on` when enabled; anything else is disabled. |
-| `syn_site_url`, `syn_site_username`, `syn_site_password` | XML-RPC address, username and encrypted password. `syn_site_url` is also the WordPress.com blog URL. |
+| `syn_site_url`, `syn_site_username`, `syn_site_password` | XML-RPC or WordPress REST API address, username and encrypted password. `syn_site_url` is also the WordPress.com blog URL. |
+| `syn_core_rest_base_{remote ID}` | WordPress REST API only: the route of a remote copy that isn't a post, such as `pages`, one field per copy. Deletes run after the local post is gone, so the route is kept here, and removed once the copy is deleted. |
 | `syn_site_token`, `syn_site_id` | WordPress.com encrypted token and blog ID. |
 | `syn_feed_url` | RSS or XML feed address. |
 | `syn_default_post_type`, `syn_default_post_status`, `syn_default_comment_status`, `syn_default_ping_status`, `syn_default_cat_status` | Feed settings. |

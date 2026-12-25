@@ -2,7 +2,7 @@
 
 Pushing copies a post from this site to other sites, and keeps those copies up to date. You choose where a post goes by ticking site groups in its **Syndicate** box; the plugin pushes to every enabled push site in those site groups.
 
-To push, you need at least one [WordPress XML-RPC or WordPress.com REST site](setting-up-sites.md#transports) in a site group.
+To push, you need at least one [WordPress XML-RPC, WordPress REST API or WordPress.com REST site](setting-up-sites.md#transports) in a site group.
 
 ## Choose which post types can be pushed
 
@@ -57,29 +57,31 @@ On **Settings → Push Syndication**, **Delete pushed posts** controls what happ
 
 New installs leave it unticked. Sites upgraded from before 2.3.0 have it ticked, because before 2.3.0 trashing a post always deleted its remote copies, whatever the setting said.
 
-What "deleted" means depends on the other site. An XML-RPC delete moves posts and pages to the trash if the other site has trash enabled, and permanently deletes other post types. WordPress.com decides for itself.
+What "deleted" means depends on the other site. An XML-RPC delete moves posts and pages to the trash if the other site has trash enabled, and permanently deletes other post types. A WordPress REST API delete moves the post to the trash. If the other site has no trash for that type, or sets `EMPTY_TRASH_DAYS` to 0, it refuses, and the delete is logged as failed. A copy that's already in the trash or already gone counts as deleted. WordPress.com decides for itself.
 
 Restoring a post from the trash doesn't recreate its remote copies until it's next pushed.
 
 ## What gets sent
 
-| | WordPress XML-RPC | WordPress.com REST |
-| --- | --- | --- |
-| Title, content, excerpt | Yes | Yes |
-| Status | Yes | Yes |
-| Password | Yes | Yes |
-| Date | Yes | Yes |
-| Post type | Yes; the type must exist on the other site | No; WordPress.com's default type is used |
-| Categories and tags | Yes, by name; created on the other site if missing (see below) | Yes, by name |
-| Other taxonomies | No | No |
-| Custom fields | Yes, with exceptions (below) | No |
-| Featured image | Yes, if Syndication is active on the other site | No |
-| Galleries | `[gallery ids="…"]` shortcodes, if Syndication is active on the other site | No |
-| Slug, author, comment and ping status, parent, menu order, sticky, format | No | No |
+| | WordPress XML-RPC | WordPress REST API | WordPress.com REST |
+| --- | --- | --- | --- |
+| Title, content, excerpt | Yes | Yes | Yes |
+| Status | Yes | Yes | Yes |
+| Password | Yes | Yes | Yes |
+| Date | Yes | Yes | Yes |
+| Post type | Yes; the type must exist on the other site | Yes; the type must be in the other site's REST API under the same route as here | No; WordPress.com's default type is used |
+| Categories and tags | Yes, by name; created on the other site if missing (see below) | Yes, by name; created on the other site if missing (see below) | Yes, by name |
+| Other taxonomies | No | No | No |
+| Custom fields | Yes, with exceptions (below) | No | No |
+| Featured image | Yes, if Syndication is active on the other site | No | No |
+| Galleries | `[gallery ids="…"]` shortcodes, if Syndication is active on the other site | No | No |
+| Slug, author, comment and ping status, parent, menu order, sticky, format | No | No | No |
 
 The remote copy's author is the account the site's credentials belong to.
 
 Over XML-RPC, a category or tag the other site doesn't have is created there, which needs `manage_categories`. If the account can't create it, or a category name matches more than one category there, the whole push to that site fails.
+
+Over the WordPress REST API, each category and tag is looked up on the other site by name, and created there if it's missing, which needs `manage_categories`. If a lookup or creation fails, or a name matches more than one category there (for example the same name under two parents), the whole push to that site fails rather than sending the post without its terms or with the wrong one.
 
 ### Custom fields
 
@@ -112,11 +114,13 @@ Over XML-RPC, writing and reading that field needs an account that can publish p
 - **XML-RPC:** the check pages through the other site's posts of that type, 100 at a time, for up to 100 pages. If the site has more posts than that, the check stops, logs a `loop_guard_incomplete` error and pushes anyway: a possible duplicate is easier to spot and fix than a post that silently never arrives. If the other site can't be asked at all, the post is pushed too; if its reply can't be read, that's also logged as `loop_guard_incomplete`. The [`syndication_xmlrpc_loop_guard_max_pages`](hooks.md#syndication_xmlrpc_loop_guard_max_pages) filter changes the limit.
 
   A post that's recognised as coming from a site is checked again each time it's saved, which can mean up to 100 requests to that site per save.
+- **WordPress REST API:** there's no check. The REST API can't search posts by a custom field unless the other site registers that field, so a post can be pushed back to the site it came from. Don't set two sites to push to each other with this transport.
 - **WordPress.com REST:** the check asks WordPress.com for a post with that custom field. The REST transport doesn't send custom fields, so this only recognises posts that reached WordPress.com some other way.
 
 ## Limits
 
 - Only categories and tags are sent. Custom taxonomies aren't.
 - WordPress.com REST sends no custom fields, featured images or post type.
+- WordPress REST API sends no custom fields or featured images, and has no loop check.
 - A push goes site by site in one background run. With many sites, or slow ones, it can take a while.
 - If a site is in two of a post's site groups, the post is pushed to it twice in the same run. The second push updates the copy the first created.

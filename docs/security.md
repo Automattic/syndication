@@ -26,7 +26,7 @@ WP-CLI commands don't check capabilities.
 
 These are stored encrypted:
 
-- XML-RPC site passwords, in each site's `syn_site_password` custom field;
+- XML-RPC and WordPress REST API site passwords, in each site's `syn_site_password` custom field;
 - WordPress.com access tokens, in each site's `syn_site_token` custom field;
 - the WordPress.com application's client secret, in the `push_syndicate_settings` option.
 
@@ -64,9 +64,12 @@ Feed content is treated as untrusted:
 | Request | Function | Private network addresses |
 | --- | --- | --- |
 | XML-RPC pushes | `wp_safe_remote_post()` | Refused |
+| WordPress REST API pushes | `wp_safe_remote_request()` | Refused |
 | Featured images and gallery images, downloaded by the destination site | `wp_safe_remote_get()` | Refused |
 | WordPress.com API and authorization | `wp_remote_get()`, `wp_remote_post()` | Only `public-api.wordpress.com` is contacted, over HTTPS |
 | RSS and XML feeds | WordPress HTTP API | Allowed on the configured feed's own host, otherwise refused |
+
+"Refused" has one exception, from WordPress itself: a destination on the same host as this site's own address is allowed even when that host is private.
 
 To push to a site on a private network, or to let a destination fetch images from one, allow the host with WordPress's `http_request_host_is_external` filter, and any unusual port with `http_allowed_safe_ports`.
 
