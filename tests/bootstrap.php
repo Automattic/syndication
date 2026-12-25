@@ -83,5 +83,6 @@ if ( $is_integration ) {
 	 */
 	require_once __DIR__ . '/Integration/EncryptorTestCase.php';
 	require_once __DIR__ . '/Integration/Syndication_Mock_Client.php';
+	require_once __DIR__ . '/Integration/Syndication_Saving_Client.php';
 	require_once __DIR__ . '/Integration/RestoresServerState.php';
 }

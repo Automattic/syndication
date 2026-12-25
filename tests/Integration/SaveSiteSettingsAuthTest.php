@@ -38,9 +38,13 @@ class SaveSiteSettingsAuthTest extends WPIntegrationTestCase {
 		global $push_syndication_server;
 
 		$push_syndication_server->push_syndicate_transports = array(
-			'Mock' => array(
+			'Mock'   => array(
 				'name'  => 'Mock',
 				'modes' => array( 'pull' ),
+			),
+			'Saving' => array(
+				'name'  => 'Saving',
+				'modes' => array( 'push' ),
 			),
 		);
 
@@ -118,6 +122,84 @@ class SaveSiteSettingsAuthTest extends WPIntegrationTestCase {
 		$push_syndication_server->save_site_settings( $post_id );
 
 		$this->assertSame( '', get_post_meta( $post_id, 'syn_transport_type', true ) );
+	}
+
+	/**
+	 * A site keeps the transport it was created with, even when asked to change it.
+	 */
+	public function test_existing_site_keeps_its_transport(): void {
+		global $push_syndication_server;
+
+		update_post_meta( $this->site_id, 'syn_transport_type', 'Mock' );
+		update_post_meta( $this->site_id, 'syn_site_enabled', 'on' );
+		$_POST['transport_type'] = 'Saving';
+		$_POST['site_enabled']   = 'off';
+
+		$push_syndication_server->save_site_settings( $this->site_id );
+
+		$this->assertSame( 'Mock', get_post_meta( $this->site_id, 'syn_transport_type', true ) );
+		$this->assertSame( 'on', get_post_meta( $this->site_id, 'syn_site_enabled', true ), 'A rejected save should not touch the rest of the settings.' );
+	}
+
+	/**
+	 * Saving an existing site with the transport it already has still saves the settings.
+	 */
+	public function test_existing_site_saves_with_its_own_transport(): void {
+		global $push_syndication_server;
+
+		update_post_meta( $this->site_id, 'syn_transport_type', 'Saving' );
+		$_POST['transport_type'] = 'Saving';
+
+		$push_syndication_server->save_site_settings( $this->site_id );
+
+		$this->assertSame( 'Saving', get_post_meta( $this->site_id, 'syn_transport_type', true ) );
+		$this->assertSame( 'on', get_post_meta( $this->site_id, 'syn_site_enabled', true ) );
+	}
+
+	/**
+	 * A site that hasn't picked a transport yet still picks one on its first save.
+	 */
+	public function test_first_save_sets_the_transport(): void {
+		global $push_syndication_server;
+
+		$_POST['transport_type'] = 'Saving';
+
+		$push_syndication_server->save_site_settings( $this->site_id );
+
+		$this->assertSame( 'Saving', get_post_meta( $this->site_id, 'syn_transport_type', true ) );
+		$this->assertSame( 'on', get_post_meta( $this->site_id, 'syn_site_enabled', true ) );
+	}
+
+	/**
+	 * A site whose transport is no longer registered can pick a new, registered one.
+	 */
+	public function test_site_with_a_missing_transport_can_pick_a_registered_one(): void {
+		global $push_syndication_server;
+
+		update_post_meta( $this->site_id, 'syn_transport_type', 'Gone' );
+		$_POST['transport_type'] = 'Saving';
+
+		$push_syndication_server->save_site_settings( $this->site_id );
+
+		$this->assertSame( 'Saving', get_post_meta( $this->site_id, 'syn_transport_type', true ) );
+		$this->assertSame( 'on', get_post_meta( $this->site_id, 'syn_site_enabled', true ) );
+	}
+
+	/**
+	 * The missing transport itself isn't a choice a site can save.
+	 */
+	public function test_site_with_a_missing_transport_cannot_save_it(): void {
+		global $push_syndication_server;
+
+		update_post_meta( $this->site_id, 'syn_transport_type', 'Gone' );
+		update_post_meta( $this->site_id, 'syn_site_enabled', 'on' );
+		$_POST['transport_type'] = 'Gone';
+		$_POST['site_enabled']   = 'off';
+
+		$push_syndication_server->save_site_settings( $this->site_id );
+
+		$this->assertSame( 'Gone', get_post_meta( $this->site_id, 'syn_transport_type', true ) );
+		$this->assertSame( 'on', get_post_meta( $this->site_id, 'syn_site_enabled', true ) );
 	}
 
 	/**

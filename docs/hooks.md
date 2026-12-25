@@ -9,7 +9,7 @@ Most hooks are prefixed `syn_`. Others use `push_syndication_`, `pull_syndicatio
 | **Access** | | |
 | [`syn_syndicate_cap`](#syn_syndicate_cap) | Filter | Who can manage sites, settings and syndication |
 | **Sites and transports** | | |
-| [`syn_transports`](#syn_transports) | Filter | The transports offered for a site |
+| [`syn_transports`](#syn_transports) | Filter | The transports a site can pick |
 | [`syn_after_site_form`](#syn_after_site_form) | Action | Adding fields to a site's settings |
 | **Pushing** | | |
 | [`syn_schedule_push_content`](#syn_schedule_push_content) | Action | A post's push is being scheduled |
@@ -90,7 +90,7 @@ Filters the capability needed to manage sites, change the settings, choose a pos
 
 ### syn_transports
 
-Filters the transports offered when editing a site. The built-in transports are found by scanning the plugin's own `includes/` directory. To add your own, see [How Syndication works](architecture.md#adding-a-transport).
+Filters the transports a site can pick. A site keeps the transport it was created with, so this only matters when a site is created, or when its saved transport is no longer in the list. The built-in transports are found by scanning the plugin's own `includes/` directory. To add your own, see [How Syndication works](architecture.md#adding-a-transport).
 
 - `array $transports` Transport ID mapped to `array( 'name' => string, 'modes' => string[] )`.
 

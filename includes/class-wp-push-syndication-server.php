@@ -164,7 +164,7 @@ class WP_Push_Syndication_Server {
 		);
 
 		// Only the plugin writes these: update_post_meta() doesn't consult the auth callback, but custom fields do.
-		foreach ( array( 'syn_post_guid', 'syn_source_site_id' ) as $meta_key ) {
+		foreach ( array( 'syn_post_guid', 'syn_source_site_id', 'syn_transport_type' ) as $meta_key ) {
 			register_post_meta( '', $meta_key, array( 'auth_callback' => '__return_false' ) );
 		}
 
@@ -782,6 +782,9 @@ class WP_Push_Syndication_Server {
 		$transport_type = get_post_meta( $post->ID, 'syn_transport_type', true );
 		$site_enabled   = get_post_meta( $post->ID, 'syn_site_enabled', true );
 
+		// A site keeps the transport it was created with. Only a site with none saved yet picks one.
+		$stored_transport_type = $transport_type;
+
 		// default values.
 		$transport_type = ! empty( $transport_type ) ? $transport_type : 'WP_XMLRPC';
 		$transport_mode = ! empty( $transport_mode ) ? $transport_mode : 'pull';
@@ -791,7 +794,7 @@ class WP_Push_Syndication_Server {
 		// a nonce for one save path is not valid for the other.
 		wp_nonce_field( 'syn_save_site_settings', 'site_settings_noncename' );
 
-		$this->display_transports( $transport_type, $transport_mode );
+		$this->display_transports( $transport_type, $transport_mode, $stored_transport_type );
 
 		try {
 			Syndication_Client_Factory::display_client_settings( $post, $transport_type );
@@ -806,7 +809,32 @@ class WP_Push_Syndication_Server {
 		<?php
 	}
 
-	public function display_transports( $transport_type, $mode ) {
+	/**
+	 * Render the transport type field for a site.
+	 *
+	 * @param string $transport_type        Transport type to show as selected.
+	 * @param string $mode                  Transport mode.
+	 * @param string $stored_transport_type Transport type already saved for the site, if any.
+	 * @return void
+	 */
+	public function display_transports( $transport_type, $mode, $stored_transport_type = '' ) {
+
+		// An existing site with a registered transport keeps it: show it as text and post it
+		// back as a hidden field, so saving the rest of the site settings still goes through.
+		// A site whose transport is no longer registered picks a new one, or it could never
+		// be saved again.
+		if ( ! empty( $stored_transport_type ) && isset( $this->push_syndicate_transports[ $stored_transport_type ] ) ) {
+
+			$transport = $this->push_syndicate_transports[ $stored_transport_type ];
+			$label     = $this->get_transport_label( $transport['name'], array_shift( $transport['modes'] ) );
+
+			echo '<p>' . esc_html__( 'Transport type', 'push-syndication' ) . '</p>';
+			echo '<p><strong>' . esc_html( $label ) . '</strong></p>';
+			echo '<p class="description">' . esc_html__( 'A site keeps the transport type it was created with. Create a new site to use a different one.', 'push-syndication' ) . '</p>';
+			echo '<input type="hidden" name="transport_type" value="' . esc_attr( $stored_transport_type ) . '" />';
+
+			return;
+		}
 
 		echo '<p><label for="transport_type">' . esc_html__( 'Select a transport type', 'push-syndication' ) . '</label></p>';
 		// TODO: add direction.
@@ -868,6 +896,18 @@ class WP_Push_Syndication_Server {
 		}
 
 		$transport_type = isset( $_POST['transport_type'] ) ? sanitize_text_field( wp_unslash( $_POST['transport_type'] ) ) : '';
+
+		// A site keeps the transport it was created with. Ignore a save that tries to change it,
+		// rather than leaving the old transport's settings behind and wired to a new one. One
+		// whose transport is no longer registered may pick a new one, or it could never be
+		// saved again.
+		$stored_transport_type = get_post_meta( $post_id, 'syn_transport_type', true );
+
+		if ( ! empty( $stored_transport_type )
+			&& $stored_transport_type !== $transport_type
+			&& isset( $this->push_syndicate_transports[ $stored_transport_type ] ) ) {
+			return;
+		}
 
 		// Only registered transports may be persisted; the value ends up in a class name.
 		if ( ! isset( $this->push_syndicate_transports[ $transport_type ] ) ) {
