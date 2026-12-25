@@ -39,6 +39,7 @@ Most hooks are prefixed `syn_`. Others use `push_syndication_`, `pull_syndicatio
 | [`syn_rest_push_filter_edit_post`](#syn_rest_push_filter_edit_post) | Filter | A post before an update, or skipping it |
 | [`syn_rest_push_filter_edit_post_body`](#syn_rest_push_filter_edit_post_body) | Filter | The data sent for an update |
 | **Pulling** | | |
+| [`syndication_pull_site`](#syndication_pull_site) | Action | A single site's pull scheduled from the Sites list |
 | [`syn_pre_pull_posts`](#syn_pre_pull_posts) | Filter | The items read from a feed |
 | [`syn_pre_find_post_by_guid`](#syn_pre_find_post_by_guid) | Filter | Matching an item to an existing post |
 | [`syn_pre_pull_new_post_shortcircuit`](#syn_pre_pull_new_post_shortcircuit) | Filter | Skipping a new item |
@@ -291,6 +292,12 @@ Filters the data sent to the WordPress.com API for an update. Keys as for `syn_r
 ## Pulling
 
 In the pull hooks, `$post` is the post array a feed item produced, ready for `wp_insert_post()`. As well as post fields, it has `post_guid` (the item's unique ID) and, from XML feeds, `postmeta` and `tax`.
+
+### syndication_pull_site
+
+Fires on WP-Cron to pull one site, queued when someone chooses **Pull now** on the Sites list. The site's recurring pull is left on `syn_pull_content`, so this event only affects the site it names. If the site is unpublished before the event runs, it is skipped.
+
+- `int[] $sites` One site ID. The same array `WP_Push_Syndication_Server::pull_content()` takes.
 
 ### syn_pre_pull_posts
 
