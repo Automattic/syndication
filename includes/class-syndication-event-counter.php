@@ -80,7 +80,7 @@ class Syndication_Event_Counter {
 	 *
 	 * The main thing this does is make sure that the option name does not exceed the limit of 64 characters,
 	 * regardless of the length of $event_slug and $event_object_id. The downside here is that we cannot easily
-	 * determine which options belong to which slugs when examine the option names directly.
+	 * determine which options belong to which slugs when examining the option names directly.
 	 *
 	 * @param string     $event_slug      An identifier for the event.
 	 * @param string|int $event_object_id An identifier for the object the event is associated with.

@@ -41,7 +41,7 @@ class Syndication_Logger_Admin_Notice {
 	}
 
 	/**
-	 * Create a admin notice
+	 * Create an admin notice
 	 *
 	 * @param string  $message_text       The message you would like to show.
 	 * @param string  $message_type       A message type, shown alongside with your message and used to categorize and bundle messages of the same type.
