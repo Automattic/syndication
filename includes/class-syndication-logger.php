@@ -49,11 +49,22 @@ class Syndication_Logger {
 	 * Sets up logging action hooks for syndication events.
 	 */
 	public function __construct() {
-		add_action( 'syn_post_pull_new_post', array( __CLASS__, 'log_new' ), 10, 5 );
-		add_action( 'syn_post_pull_edit_post', array( __CLASS__, 'log_update' ), 10, 5 );
+		add_action( 'syn_post_pull_new_post', array( __CLASS__, 'log_pull_new' ), 10, 5 );
+		add_action( 'syn_post_pull_edit_post', array( __CLASS__, 'log_pull_update' ), 10, 5 );
 		add_action( 'syn_post_push_delete_post', array( __CLASS__, 'log_delete' ), 10, 6 );
-		add_action( 'syn_post_push_new_post', array( __CLASS__, 'log_new' ), 10, 5 );
-		add_action( 'syn_post_push_edit_post', array( __CLASS__, 'log_update' ), 10, 5 );
+		add_action( 'syn_post_push_new_post', array( __CLASS__, 'log_new' ), 10, 6 );
+		add_action( 'syn_post_push_edit_post', array( __CLASS__, 'log_update' ), 10, 6 );
+	}
+
+	/**
+	 * Get the maximum number of entries kept for one object or for the global option log.
+	 *
+	 * @return int Entry limit.
+	 */
+	private function get_log_entry_limit() {
+		$limit = (int) apply_filters( 'syndication_log_entry_limit', $this->log_entry_limit );
+
+		return max( 1, $limit );
 	}
 
 	/**
@@ -179,9 +190,9 @@ class Syndication_Logger {
 
 
 	/**
-	 * Log a new post creation event
-	 * usually implemented via action hook
-	 * do_action( 'syn_post_pull_new_post', $result, $post, $site, $transport_type, $client );
+	 * Log a pushed new post creation event.
+	 *
+	 * Usually implemented via action hook
 	 * do_action( 'syn_post_push_new_post', $result, $post_ID, $site, $transport_type, $client, $info );
 	 *
 	 * @param  mixed  $result         Result object of previous wp_insert_post action.
@@ -189,16 +200,17 @@ class Syndication_Logger {
 	 * @param  object $site           Post object for the site doing the syndication.
 	 * @param  string $transport_type Post meta syn_transport_type for site.
 	 * @param  object $client         Syndication_Client class.
+	 * @param  array  $info           Site info recorded before the push, with state and ext_ID.
 	 */
-	public static function log_new( $result, $post, $site, $transport_type, $client ) {
-		self::instance()->log_post_event( 'new', $result, $post, $site, $transport_type, $client );
+	public static function log_new( $result, $post, $site, $transport_type, $client, $info = array() ) {
+		self::instance()->log_post_event( 'new', $result, $post, $site, $transport_type, $client, 'push', $info );
 	}
 
 	/**
-	 * Log a post update event
-	 * usually implemented via action hook
-	 * do_action( 'syn_post_pull_edit_post', $result, $post, $site, $transport_type, $client );
-	 * do_action( 'syn_post_push_edit_post', $result, $post_ID, $site, $transport_type, $client, $info );
+	 * Log a pulled new post creation event.
+	 *
+	 * Usually implemented via action hook
+	 * do_action( 'syn_post_pull_new_post', $result, $post, $site, $transport_type, $client );
 	 *
 	 * @param  mixed  $result         Result object of previous wp_insert_post action.
 	 * @param  mixed  $post           Post object or post_id.
@@ -206,8 +218,41 @@ class Syndication_Logger {
 	 * @param  string $transport_type Post meta syn_transport_type for site.
 	 * @param  object $client         Syndication_Client class.
 	 */
-	public static function log_update( $result, $post, $site, $transport_type, $client ) {
-		self::instance()->log_post_event( 'update', $result, $post, $site, $transport_type, $client );
+	public static function log_pull_new( $result, $post, $site, $transport_type, $client ) {
+		self::instance()->log_post_event( 'new', $result, $post, $site, $transport_type, $client, 'pull' );
+	}
+
+	/**
+	 * Log a pushed post update event.
+	 *
+	 * Usually implemented via action hook
+	 * do_action( 'syn_post_push_edit_post', $result, $post_ID, $site, $transport_type, $client, $info );
+	 *
+	 * @param  mixed  $result         Result object of previous wp_insert_post action.
+	 * @param  mixed  $post           Post object or post_id.
+	 * @param  object $site           Post object for the site doing the syndication.
+	 * @param  string $transport_type Post meta syn_transport_type for site.
+	 * @param  object $client         Syndication_Client class.
+	 * @param  array  $info           Site info recorded before the push, with state and ext_ID.
+	 */
+	public static function log_update( $result, $post, $site, $transport_type, $client, $info = array() ) {
+		self::instance()->log_post_event( 'update', $result, $post, $site, $transport_type, $client, 'push', $info );
+	}
+
+	/**
+	 * Log a pulled post update event.
+	 *
+	 * Usually implemented via action hook
+	 * do_action( 'syn_post_pull_edit_post', $result, $post, $site, $transport_type, $client );
+	 *
+	 * @param  mixed  $result         Result object of previous wp_insert_post action.
+	 * @param  mixed  $post           Post object or post_id.
+	 * @param  object $site           Post object for the site doing the syndication.
+	 * @param  string $transport_type Post meta syn_transport_type for site.
+	 * @param  object $client         Syndication_Client class.
+	 */
+	public static function log_pull_update( $result, $post, $site, $transport_type, $client ) {
+		self::instance()->log_post_event( 'update', $result, $post, $site, $transport_type, $client, 'pull' );
 	}
 
 	/**
@@ -223,7 +268,7 @@ class Syndication_Logger {
 	 * @param  object $client         Syndication_Client class.
 	 */
 	public static function log_delete( $result, $external_id, $post, $site, $transport_type, $client ) {
-		self::instance()->log_post_event( 'delete', $result, $post, $site, $transport_type, $client );
+		self::instance()->log_post_event( 'delete', $result, $post, $site, $transport_type, $client, 'push', array(), $external_id );
 	}
 
 	/**
@@ -235,27 +280,30 @@ class Syndication_Logger {
 	 * @param  mixed  $site           Post object or post_id for the site doing the syndication.
 	 * @param  string $transport_type Post meta syn_transport_type for site.
 	 * @param  object $client         Syndication_Client class.
+	 * @param  string $direction      Direction of the event: push or pull.
+	 * @param  array  $info           Site info recorded before a push, with state and ext_ID.
+	 * @param  mixed  $external_id    Remote post ID, when the event is a deletion.
 	 */
-	private function log_post_event( $event, $result, $post, $site, $transport_type, $client ) {
+	private function log_post_event( $event, $result, $post, $site, $transport_type, $client, $direction = 'push', $info = array(), $external_id = null ) {
 		if ( is_int( $post ) ) {
 			$post = get_post( $post, ARRAY_A );
+		} elseif ( is_object( $post ) ) {
+			$post = get_object_vars( $post );
 		}
+
+		$post_array = is_array( $post ) ? $post : array();
 
 		// The delete hook passes the site ID rather than the site post.
 		$site_id = is_object( $site ) ? $site->ID : (int) $site;
 
-		if ( isset( $post['postmeta'] ) && isset( $post['postmeta']['is_update'] ) ) {
-			$log_time = $post['postmeta']['is_update'];
+		if ( isset( $post_array['postmeta'] ) && isset( $post_array['postmeta']['is_update'] ) ) {
+			$log_time = $post_array['postmeta']['is_update'];
 		} else {
 			$log_time = null;
 		}
 
-		$extra = array(
-			'post'           => $post,
-			'result'         => $result,
-			'transpost_type' => $transport_type,
-			'client'         => $client,
-		);
+		// Only safe, scalar context is kept. Post data and client objects can hold credentials or large values.
+		$extra = $this->build_post_event_context( $event, $result, $post_array, $transport_type, $direction, $info, $external_id );
 
 		if ( true === $result && 'delete' !== $event ) {
 			// The push clients return true, not a remote ID, when a syn_*_push_filter_* callback skipped the post.
@@ -269,10 +317,77 @@ class Syndication_Logger {
 			self::log_post_error( $site_id, $status = $event, $message, $log_time, $extra );
 		} else {
 			// Pulled items carry the remote post_guid; pushed posts are local, so use their own guid.
-			$guid    = $post['post_guid'] ?? $post['guid'] ?? '';
-			$message = sprintf( '%s,%d', sanitize_text_field( $guid ), intval( $result ) );
+			$guid = 'pull' === $direction ? ( $post_array['post_guid'] ?? $post_array['guid'] ?? '' ) : ( $post_array['guid'] ?? '' );
+
+			if ( 'delete' === $event && is_numeric( $extra['remote_id'] ?? null ) ) {
+				$message = sprintf( '%s,%d', sanitize_text_field( $guid ), (int) $extra['remote_id'] );
+			} else {
+				$message = sprintf( '%s,%d', sanitize_text_field( $guid ), intval( $result ) );
+			}
+
 			self::log_post_success( $site_id, $status = $event, $message, $log_time, $extra );
 		}
+	}
+
+	/**
+	 * Build the safe part of a post event's log context.
+	 *
+	 * @param  string $event          Type of event new/update/delete.
+	 * @param  mixed  $result         Result of the syndication call.
+	 * @param  array  $post           Post data.
+	 * @param  string $transport_type Post meta syn_transport_type for site.
+	 * @param  string $direction      Direction of the event: push or pull.
+	 * @param  array  $info           Site info recorded before a push.
+	 * @param  mixed  $external_id    Remote post ID, when the event is a deletion.
+	 * @return array Context fields whose values are all scalar.
+	 */
+	private function build_post_event_context( $event, $result, $post, $transport_type, $direction, $info, $external_id ) {
+		$local_id  = 0;
+		$remote_id = 0;
+		$source    = '';
+
+		if ( ! empty( $post['ID'] ) && is_numeric( $post['ID'] ) ) {
+			$local_id = (int) $post['ID'];
+		}
+
+		if ( 'pull' === $direction && 'delete' !== $event && is_numeric( $result ) && (int) $result > 0 ) {
+			$local_id = (int) $result;
+		}
+
+		if ( 'delete' === $event && is_numeric( $external_id ) ) {
+			$remote_id = (int) $external_id;
+		} elseif ( is_array( $info ) && ! empty( $info['ext_ID'] ) && is_numeric( $info['ext_ID'] ) ) {
+			$remote_id = (int) $info['ext_ID'];
+		} elseif ( 'push' === $direction && 'delete' !== $event && is_numeric( $result ) && (int) $result > 0 ) {
+			$remote_id = (int) $result;
+		}
+
+		if ( 'pull' === $direction ) {
+			$source = $post['post_guid'] ?? $post['post_link'] ?? $post['guid'] ?? '';
+		} else {
+			$source = $post['guid'] ?? '';
+		}
+
+		$context = array(
+			'direction' => $direction,
+			'transport' => is_string( $transport_type ) ? $transport_type : '',
+			'local_id'  => $local_id,
+			'remote_id' => $remote_id,
+		);
+
+		if ( is_string( $source ) && '' !== $source ) {
+			$context['source_url'] = esc_url_raw( $source );
+		}
+
+		if ( is_array( $info ) && ! empty( $info['state'] ) && is_string( $info['state'] ) ) {
+			$context['state'] = sanitize_text_field( $info['state'] );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			$context['error_code'] = sanitize_text_field( $result->get_error_code() );
+		}
+
+		return $context;
 	}
 
 	/**
@@ -283,9 +398,10 @@ class Syndication_Logger {
 	 * @param  string $message  Log message.
 	 * @param  string $log_time Time of event.
 	 * @param  array  $extra    Additional data.
+	 * @return mixed            True or WP_Error.
 	 */
 	public static function log_post_error( $post_id, $status = 'error', $message = '', $log_time = '', $extra = array() ) {
-		self::instance()->log_post( 'error', $post_id, $status, $message, $log_time, $extra );
+		return self::instance()->log_post( 'error', $post_id, $status, $message, $log_time, $extra );
 	}
 
 	/**
@@ -296,9 +412,10 @@ class Syndication_Logger {
 	 * @param  string $message  Log message.
 	 * @param  string $log_time Time of event.
 	 * @param  array  $extra    Additional data.
+	 * @return mixed            True or WP_Error.
 	 */
 	public static function log_post_success( $post_id, $status = 'ok', $message = '', $log_time = '', $extra = array() ) {
-		self::instance()->log_post( 'success', $post_id, $status, $message, $log_time, $extra );
+		return self::instance()->log_post( 'success', $post_id, $status, $message, $log_time, $extra );
 	}
 
 	/**
@@ -309,9 +426,71 @@ class Syndication_Logger {
 	 * @param  string $message  Log message.
 	 * @param  string $log_time Time of event.
 	 * @param  array  $extra    Additional data.
+	 * @return mixed            True or WP_Error.
 	 */
 	public static function log_post_info( $post_id, $status = '', $message = '', $log_time = '', $extra = array() ) {
-		self::instance()->log_post( 'info', $post_id, $status, $message, $log_time, $extra );
+		return self::instance()->log_post( 'info', $post_id, $status, $message, $log_time, $extra );
+	}
+
+	/**
+	 * Log an entry in the global option log.
+	 *
+	 * Used when there is no site post to attach the entry to, such as an incoming
+	 * push received from another site. Entries are kept after the post they concern
+	 * is deleted, which a log attached to the post would not be.
+	 *
+	 * @param  string $msg_type Event type success/error/info.
+	 * @param  string $status   Status entry.
+	 * @param  string $message  Log message.
+	 * @param  int    $post_id  Local post ID the entry concerns, or 0.
+	 * @param  string $log_time Time of event.
+	 * @param  array  $extra    Additional context.
+	 * @return mixed            True or WP_Error.
+	 */
+	public static function log_option( $msg_type, $status = '', $message = '', $post_id = 0, $log_time = '', $extra = array() ) {
+		return self::instance()->log( 'option', $msg_type, 'post', (int) $post_id, $status, $message, $log_time, $extra );
+	}
+
+	/**
+	 * Log a successful entry in the global option log.
+	 *
+	 * @param  string $status   Status entry.
+	 * @param  string $message  Log message.
+	 * @param  int    $post_id  Local post ID the entry concerns, or 0.
+	 * @param  string $log_time Time of event.
+	 * @param  array  $extra    Additional context.
+	 * @return mixed            True or WP_Error.
+	 */
+	public static function log_option_success( $status = 'ok', $message = '', $post_id = 0, $log_time = '', $extra = array() ) {
+		return self::log_option( 'success', $status, $message, $post_id, $log_time, $extra );
+	}
+
+	/**
+	 * Log a failed entry in the global option log.
+	 *
+	 * @param  string $status   Status entry.
+	 * @param  string $message  Log message.
+	 * @param  int    $post_id  Local post ID the entry concerns, or 0.
+	 * @param  string $log_time Time of event.
+	 * @param  array  $extra    Additional context.
+	 * @return mixed            True or WP_Error.
+	 */
+	public static function log_option_error( $status = 'error', $message = '', $post_id = 0, $log_time = '', $extra = array() ) {
+		return self::log_option( 'error', $status, $message, $post_id, $log_time, $extra );
+	}
+
+	/**
+	 * Log an informal entry in the global option log.
+	 *
+	 * @param  string $status   Status entry.
+	 * @param  string $message  Log message.
+	 * @param  int    $post_id  Local post ID the entry concerns, or 0.
+	 * @param  string $log_time Time of event.
+	 * @param  array  $extra    Additional context.
+	 * @return mixed            True or WP_Error.
+	 */
+	public static function log_option_info( $status = '', $message = '', $post_id = 0, $log_time = '', $extra = array() ) {
+		return self::log_option( 'info', $status, $message, $post_id, $log_time, $extra );
 	}
 
 	/**
@@ -336,9 +515,10 @@ class Syndication_Logger {
 	 * @param  string $message  Log message.
 	 * @param  string $log_time Time of event.
 	 * @param  array  $extra    Additional data.
+	 * @return mixed            True or WP_Error.
 	 */
 	private function log_post( $msg_type, $post_id, $status, $message, $log_time, $extra ) {
-		$this->log( $storage_type = 'object', $msg_type, 'post', $post_id, $status, $message, $log_time, $extra );
+		return $this->log( 'object', $msg_type, 'post', $post_id, $status, $message, $log_time, $extra );
 	}
 
 	/**
@@ -387,11 +567,48 @@ class Syndication_Logger {
 			$log_entry['time'] = current_time( 'mysql' );
 		}
 
-		// phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedIf -- TODO: sanitize extra data.
+		/*
+		 * Only known context fields are copied from $extra. Callers pass post data and
+		 * client objects in some places, and neither can be stored: they are large, and
+		 * the clients hold credentials. Use the syndication_log_entry filter to add
+		 * further fields.
+		 */
+		$context_keys = array( 'direction', 'transport', 'local_id', 'remote_id', 'source_url', 'error_code', 'state' );
 		if ( ! empty( $extra ) && is_array( $extra ) ) {
-			// $log_entry['extra'] = array_map( 'sanitize_text_field', $extra );
+			foreach ( $context_keys as $context_key ) {
+				if ( ! isset( $extra[ $context_key ] ) ) {
+					continue;
+				}
+
+				$value = $extra[ $context_key ];
+
+				if ( is_bool( $value ) ) {
+					$value = (int) $value;
+				}
+
+				if ( is_int( $value ) || is_float( $value ) ) {
+					$log_entry[ $context_key ] = $value;
+				} elseif ( is_string( $value ) && '' !== $value ) {
+					$log_entry[ $context_key ] = sanitize_text_field( $value );
+				}
+			}
 		}
 
+		/**
+		 * Filters a log entry before it is stored or written to the PHP error log.
+		 *
+		 * @since 2.4.0
+		 *
+		 * @param array  $log_entry    The entry about to be stored.
+		 * @param string $storage_type Where the entry is stored: object or option.
+		 * @param string $msg_type     Event type: success, error or info.
+		 */
+		$log_entry = apply_filters( 'syndication_log_entry', $log_entry, $storage_type, $msg_type );
+
+		// A filter that returns something other than an entry would break the stored log.
+		if ( ! is_array( $log_entry ) ) {
+			return new WP_Error( 'logger_invalid_entry', __( 'The syndication_log_entry filter returned an invalid log entry.', 'push-syndication' ) );
+		}
 
 		if ( $this->use_php_error_logging() ) {
 			error_log( $this->format_log_message( $msg_type, $log_entry ) );
@@ -418,12 +635,14 @@ class Syndication_Logger {
 					$log = array();
 				}
 
+				$log_entry_limit = $this->get_log_entry_limit();
+
 				if ( empty( $log ) ) {
 					$log[0] = $log_entry;
 				} else {
-					if ( count( $log ) >= $this->log_entry_limit ) {
+					if ( count( $log ) >= $log_entry_limit ) {
 						// Slice the array to keep the log size in the limits.
-						$offset = count( $log ) - $this->log_entry_limit;
+						$offset = count( $log ) - $log_entry_limit;
 						$log    = array_slice( $log, $offset + 1 );
 					}
 
@@ -454,19 +673,22 @@ class Syndication_Logger {
 			// Storing the log in an option value.
 			// Default to empty array when option doesn't exist.
 			$log = get_option( 'syn_log', array() );
+			$log = is_array( $log ) ? $log : array();
+
+			$log_entry_limit = $this->get_log_entry_limit();
 
 			if ( empty( $log ) ) {
 				$log[0] = $log_entry;
 			} else {
-				if ( count( $log ) >= $this->log_entry_limit ) {
+				if ( count( $log ) >= $log_entry_limit ) {
 					// Slice the array to keep the log size in the limits.
-					$offset = count( $log ) - $this->log_entry_limit;
+					$offset = count( $log ) - $log_entry_limit;
 					$log    = array_slice( $log, $offset + 1 );
 				}
 
 				$log[] = $log_entry;
 			}
-			update_option( 'syn_log', $log );
+			update_option( 'syn_log', $log, false );
 
 			if ( 'success' == $msg_type ) {
 				update_option( 'syn_log_errors', 0 );
@@ -481,6 +703,19 @@ class Syndication_Logger {
 				update_option( 'syn_log_errors_overall', $errors );
 			}
 		}
+
+		/**
+		 * Fires after a log entry has been stored.
+		 *
+		 * @since 2.4.0
+		 *
+		 * @param array  $log_entry    The stored entry.
+		 * @param string $storage_type Where the entry is stored: object or option.
+		 * @param string $msg_type     Event type: success, error or info.
+		 * @param int    $object_id    The site ID for a site's log, or the associated local post ID for the global log (0 when none).
+		 */
+		do_action( 'syndication_log_entry_stored', $log_entry, $storage_type, $msg_type, $object_id );
+
 		return true;
 	}
 
@@ -565,6 +800,14 @@ class Syndication_Logger {
 					}
 				}
 			}
+		} elseif ( 'option' == $storage_type ) {
+			/*
+			 * The global log has no object to key entries by, so they are returned under
+			 * the fixed key `option`. Callers that merge several log sources, such as the
+			 * Logs screen, only read the values.
+			 */
+			$log                   = get_option( 'syn_log', array() );
+			$log_entries['option'] = is_array( $log ) ? $log : array();
 		}
 
 		$filter = array();

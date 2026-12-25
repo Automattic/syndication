@@ -62,7 +62,9 @@ class Syndication_Logger_List_Table extends WP_List_Table {
 			.wp-list-table .column-log_id { width: 10%; }
 			.wp-list-table .column-time { width: 15%; }
 			.wp-list-table .column-msg_type { width: 10%; }
-			.wp-list-table .column-message { width: 50%; }
+			.wp-list-table .column-direction { width: 8%; }
+			.wp-list-table .column-transport { width: 10%; }
+			.wp-list-table .column-message { width: 32%; }
 			.wp-list-table .column-status { width: 10%; }
 		</style>
 		<?php
@@ -105,6 +107,8 @@ class Syndication_Logger_List_Table extends WP_List_Table {
 			'log_id'    => array( 'log_id', false ),
 			'time'      => array( 'time', false ),
 			'msg_type'  => array( 'msg_type', false ),
+			'direction' => array( 'direction', false ),
+			'transport' => array( 'transport', false ),
 			'message'   => array( 'message', false ),
 			'status'    => array( 'status', false ),
 		);
@@ -122,6 +126,8 @@ class Syndication_Logger_List_Table extends WP_List_Table {
 			'log_id'    => __( 'Log ID', 'push-syndication' ),
 			'time'      => __( 'Time', 'push-syndication' ),
 			'msg_type'  => __( 'Type', 'push-syndication' ),
+			'direction' => __( 'Direction', 'push-syndication' ),
+			'transport' => __( 'Transport', 'push-syndication' ),
 			'status'    => __( 'Status', 'push-syndication' ),
 			'message'   => __( 'Message', 'push-syndication' ),
 		);
@@ -196,30 +202,32 @@ class Syndication_Logger_List_Table extends WP_List_Table {
 		$sortable              = $this->get_sortable_columns();
 		$this->_column_headers = array( $columns, $hidden, $sortable );
 
-		$log_id       = ( isset( $_REQUEST['log_id'] ) ) ? esc_attr( $_REQUEST['log_id'] ) : null;
-		$msg_type     = null;
-		$object_id    = null;
-		$object_type  = 'post';
-		$log_status   = null;
-		$date_start   = null;
-		$date_end     = null;
-		$message      = isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only search on an admin list table.
-		$storage_type = 'object';
+		$log_id      = ( isset( $_REQUEST['log_id'] ) ) ? esc_attr( $_REQUEST['log_id'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only filter on an admin list table.
+		$msg_type    = null;
+		$object_id   = null;
+		$object_type = 'post';
+		$log_status  = null;
+		$date_start  = null;
+		$date_end    = null;
+		$message     = isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only search on an admin list table.
 
-		$log_data = Syndication_Logger::instance()->get_messages(
-			$log_id,
-			$msg_type,
-			$object_id,
-			$object_type,
-			$log_status,
-			$date_start,
-			$date_end,
-			$message,
-			$storage_type
-		);
+		// Site logs and the global log, which holds incoming pushes and push-wide events.
+		foreach ( array( 'object', 'option' ) as $log_storage_type ) {
+			$log_data = Syndication_Logger::instance()->get_messages(
+				$log_id,
+				$msg_type,
+				$object_id,
+				$object_type,
+				$log_status,
+				$date_start,
+				$date_end,
+				$message,
+				$log_storage_type
+			);
 
-		foreach ( $log_data as $site_id => $log_items ) {
-			$this->prepared_data = array_merge( $this->prepared_data, $log_items );
+			foreach ( $log_data as $log_items ) {
+				$this->prepared_data = array_merge( $this->prepared_data, array_values( $log_items ) );
+			}
 		}
 
 		// Populate min/max dates from ALL data (before filtering) for the date dropdown.
