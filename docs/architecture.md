@@ -22,7 +22,7 @@ There's no autoloader. `push-syndication.php` loads everything from `includes/`:
 
 ### Sites and site groups
 
-Each site is a `syn_site` post, which isn't public. Its title is the site's name, and its settings are custom fields on it. Site groups are terms in the hierarchical `syn_sitegroup` taxonomy, attached to `syn_site` posts.
+Each site is a `syn_site` post, which isn't public. Its title is the site's name, and its settings are custom fields on it. Site groups are terms in the hierarchical `syn_sitegroup` taxonomy, attached to `syn_site` posts. The plugin creates a default term, **Default Site Group** (`default-site-group`), when the first site is added, and puts each new site's auto-draft in it.
 
 Custom fields on a `syn_site` post:
 
