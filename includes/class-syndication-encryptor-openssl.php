@@ -150,11 +150,19 @@ class Syndication_Encryptor_OpenSSL implements Syndication_Encryptor {
 	 * @return string|false Decrypted JSON, or false on failure.
 	 */
 	private function decrypt_legacy( $data ) {
+		// Legacy values were base64-encoded twice: once by openssl_encrypt()
+		// with default options, and once explicitly before storage.
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Decoding stored ciphertext, not obfuscation.
+		$decoded = base64_decode( $data, true );
+		if ( false === $decoded ) {
+			return false;
+		}
+
 		foreach ( $this->legacy_keys() as $key_material ) {
 			$key = md5( $key_material );
 			$iv  = substr( md5( $key ), 0, 16 );
 
-			$decrypted = openssl_decrypt( $data, $this->legacy_cipher, $key, 0, $iv );
+			$decrypted = openssl_decrypt( $decoded, $this->legacy_cipher, $key, 0, $iv );
 			if ( false === $decrypted ) {
 				continue;
 			}
@@ -235,6 +243,22 @@ class Syndication_Encryptor_OpenSSL implements Syndication_Encryptor {
 		}
 
 		return $keys;
+	}
+
+	/**
+	 * Returns the cipher in use.
+	 *
+	 * Only the cipher name is exposed. Earlier versions also returned the
+	 * key and IV, which handed the secret to any caller.
+	 *
+	 * @return array|false Cipher information, or false if unavailable.
+	 */
+	public function get_cipher() {
+		if ( ! $this->is_available() ) {
+			return false;
+		}
+
+		return array( 'cipher' => $this->cipher );
 	}
 
 	/**
