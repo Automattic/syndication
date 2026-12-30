@@ -35,31 +35,30 @@ Syndication_Logger::init();
 require_once __DIR__ . '/includes/class-syndication-feed-requests.php';
 require_once __DIR__ . '/includes/class-wp-push-syndication-server.php';
 
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once __DIR__ . '/includes/class-wp-cli.php';
+}
+
 $GLOBALS['push_syndication_server'] = new WP_Push_Syndication_Server();
 
-// Create event counter.
-require_once __DIR__ . '/includes/class-syndication-event-counter.php';
+// Create the event counter.
+require __DIR__ . '/includes/class-syndication-event-counter.php';
 new Syndication_Event_Counter();
 
-// Create site failure monitor.
-require_once __DIR__ . '/includes/class-syndication-site-failure-monitor.php';
+// Create the site failure monitor.
+require __DIR__ . '/includes/class-syndication-site-failure-monitor.php';
 new Syndication_Site_Failure_Monitor();
 
-// Create site auto retry
-require_once __DIR__ . '/includes/class-failed-syndication-auto-retry.php';
+// Create the site auto retry functionality.
+require __DIR__ . '/includes/class-syndication-site-auto-retry.php';
 new Failed_Syndication_Auto_Retry();
 
 // Load encryption classes.
 require_once __DIR__ . '/includes/class-syndication-encryption.php';
 require_once __DIR__ . '/includes/interface-syndication-encryptor.php';
 require_once __DIR__ . '/includes/class-syndication-encryptor-openssl.php';
-require_once __DIR__ . '/includes/push-syndicate-encryption.php';
 
 $syndication_encryption = new Syndication_Encryption( new Syndication_Encryptor_OpenSSL() );
 
-// @TODO: remove the use of global $push_syndication_encryption
+// @TODO: instead of saving this as a global, have it as an attribute of WP_Push_Syndication_Server.
 $GLOBALS['push_syndication_encryption'] = $syndication_encryption;
-
-if ( defined( 'WP_CLI' ) && WP_CLI ) {
-	require_once __DIR__ . '/includes/class-wp-cli.php';
-}
