@@ -36,17 +36,17 @@ Password, token and client secret fields are never shown again once saved. When 
 
 ### PUSH_SYNDICATE_KEY
 
-The encryption key comes from the `PUSH_SYNDICATE_KEY` constant. Define it in `wp-config.php` with a long random value, **before** anyone enters a password or token:
+The encryption key can come from the `PUSH_SYNDICATE_KEY` constant. Define it in `wp-config.php` with a long random value, **before** anyone enters a password or token:
 
 ~~~php
 define( 'PUSH_SYNDICATE_KEY', 'a-long-random-string' );
 ~~~
 
-If you don't define it, the plugin uses a fixed default that's the same for every site. Credentials are then only obscured, not protected: anyone with a copy of your database and this plugin's code can read them.
+If you don't define it, the key is derived from your site's WordPress salts instead, so credentials are still protected by a secret that's unique to your site. Earlier versions fell back to a fixed default that was the same for every site; credentials saved by those versions can still be read, and are re-encrypted with the site-specific key the next time they're saved. To protect credentials that aren't re-saved, re-enter them once after upgrading.
 
-Changing the key, or defining it after credentials have been saved, makes every saved password, token and client secret unreadable, without any warning: pushes and authorization simply start failing. There's no way to re-encrypt them under the new key, so after changing it, re-enter the password or token for every site, and the client secret.
+Changing the key — or, when no key is defined, rotating your WordPress salts — makes every saved password, token and client secret unreadable, without any warning: pushes and authorization simply start failing. There's no way to re-encrypt them under the new key, so after changing it, re-enter the password or token for every site, and the client secret.
 
-The encryption is AES-256-CBC, with the key and a fixed initialization vector both derived from `PUSH_SYNDICATE_KEY`, so two identical secrets are stored identically. It protects credentials in database exports and backups, as long as the key isn't stored alongside them; it isn't a substitute for keeping the database private. If PHP's OpenSSL extension doesn't offer AES-256-CBC, credentials are stored unencrypted.
+The encryption is AES-256-GCM with a random initialization vector for every value, so two identical secrets are stored differently and tampered values are rejected instead of decrypted. It protects credentials in database exports and backups, as long as the key isn't stored alongside them; it isn't a substitute for keeping the database private. If PHP's OpenSSL extension doesn't offer AES-256-GCM, credentials are not stored unencrypted.
 
 ## Pulled content
 
