@@ -18,9 +18,13 @@
 
 define( 'SYNDICATION_VERSION', '2.3.1' );
 
-if ( ! defined( 'PUSH_SYNDICATE_KEY' ) ) {
-	define( 'PUSH_SYNDICATE_KEY', 'PUSH_SYNDICATE_KEY' );
-}
+/*
+ * Credentials are encrypted with a site-specific key: define
+ * PUSH_SYNDICATE_KEY in wp-config.php to set one explicitly, or leave it
+ * undefined to derive the key from the site's WordPress salts. There is
+ * deliberately no default value; a public placeholder would not protect
+ * stored credentials.
+ */
 
 /**
  * Load syndication logger
@@ -28,40 +32,17 @@ if ( ! defined( 'PUSH_SYNDICATE_KEY' ) ) {
 require_once __DIR__ . '/includes/class-syndication-logger.php';
 Syndication_Logger::init();
 
+require_once __DIR__ . '/includes/interface-syndication-encryptor.php';
+require_once __DIR__ . '/includes/class-syndication-encryptor-openssl.php';
+require_once __DIR__ . '/includes/class-syndication-encryption.php';
+require_once __DIR__ . '/includes/push-syndicate-encryption.php';
+
+$push_syndicate_encryptor  = new Syndication_Encryptor_OpenSSL();
+$push_syndicate_encryption = new Syndication_Encryption( $push_syndicate_encryptor );
+
 require_once __DIR__ . '/includes/class-syndication-feed-requests.php';
 require_once __DIR__ . '/includes/class-wp-push-syndication-server.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once __DIR__ . '/includes/class-wp-cli.php';
 }
-
-$GLOBALS['push_syndication_server'] = new WP_Push_Syndication_Server();
-
-// Create the event counter.
-require __DIR__ . '/includes/class-syndication-event-counter.php';
-new Syndication_Event_Counter();
-
-// Create the site failure monitor.
-require __DIR__ . '/includes/class-syndication-site-failure-monitor.php';
-new Syndication_Site_Failure_Monitor();
-
-// Create the site auto retry functionality.
-require __DIR__ . '/includes/class-syndication-site-auto-retry.php';
-new Failed_Syndication_Auto_Retry();
-
-// Load encryption classes.
-require_once __DIR__ . '/includes/class-syndication-encryption.php';
-require_once __DIR__ . '/includes/interface-syndication-encryptor.php';
-require_once __DIR__ . '/includes/class-syndication-encryptor-mcrypt.php';
-require_once __DIR__ . '/includes/class-syndication-encryptor-openssl.php';
-
-// On PHP 7.1 mcrypt is available, but will throw a deprecated error if its used. Therefore, checking for the
-// PHP version, instead of checking for mcrypt is a better approach.
-if ( ! defined( 'PHP_VERSION_ID' ) || PHP_VERSION_ID < 70100 ) {
-	$syndication_encryption = new Syndication_Encryption( new Syndication_Encryptor_MCrypt() );
-} else {
-	$syndication_encryption = new Syndication_Encryption( new Syndication_Encryptor_OpenSSL() );
-}
-
-// @TODO: instead of saving this as a global, have it as an attribute of WP_Push_Syndication_Server.
-$GLOBALS['push_syndication_encryption'] = $syndication_encryption;
