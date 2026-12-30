@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+* Encrypt stored passwords, tokens and the client secret with AES-256-GCM and a random IV, keyed by `PUSH_SYNDICATE_KEY` when defined and by the site's WordPress salts otherwise, instead of AES-256-CBC with a fixed IV and a public default key. Credentials saved by earlier versions still decrypt and are upgraded on their next save; re-enter them once to protect any that aren't re-saved. Encryption now fails closed instead of storing credentials unencrypted when OpenSSL is unavailable.
+
 ## [2.3.1] - 2026-12-02
 
 **Upgrade note:** A feed that redirects to a different host on a private network, to an unusual port, or to a URL with different credentials no longer pulls. Core's `http_request_host_is_external` and `http_allowed_safe_ports` filters allow a host or a port. The `syn_post_guid` and `syn_source_site_id` custom fields can no longer be seen or set in the Custom Fields box or over XML-RPC, except by super admins on multisite; code that uses `update_post_meta()` still can. Over XML-RPC, a destination account that can't publish posts no longer sends or sees the `post_uniqueid` field that the loop guard uses.
