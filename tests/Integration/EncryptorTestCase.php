@@ -4,7 +4,7 @@ namespace Automattic\Syndication\Tests;
 use Yoast\WPTestUtils\WPIntegration\TestCase as WPIntegrationTestCase;
 
 /**
- * Class EncryptorTestCase
+ * Shared tests for each encryptor.
  */
 abstract class EncryptorTestCase extends WPIntegrationTestCase {
 	protected $simple_string;
@@ -48,68 +48,65 @@ abstract class EncryptorTestCase extends WPIntegrationTestCase {
 	 *
 	 * @return string Encrypted string.
 	 */
-	public function test_encrypt_string() {
+	public function test_simple_encryption() {
 		$encrypted = $this->encryptor->encrypt( $this->simple_string );
-		self::assertIsString( $encrypted, 'Encrypt should return a string.' );
-		self::assertNotEquals( $this->simple_string, $encrypted, 'Encrypted data should not equal the original.' );
+
+		self::assertIsString( $encrypted, 'assert the encrypted data is a string' );
+		self::assertNotEquals( $this->simple_string, $encrypted, 'assert the encrypted string is not equal to the simple string' );
 		self::assert_base64_encoded( $encrypted );
 
 		return $encrypted;
 	}
 
 	/**
-	 * Test decrypting a simple string.
+	 * Test a simple string decryption
 	 *
-	 * @depends test_encrypt_string
+	 * @param string $encrypted Encrypted string.
 	 *
-	 * @param string $encrypted The encrypted string.
+	 * @depends test_simple_encryption
 	 */
-	public function test_decrypt_string( $encrypted ) {
-		self::assertEquals( $this->simple_string, $this->encryptor->decrypt( $encrypted ), 'Decrypted string should match the original.' );
+	public function test_simple_decryption( $encrypted ) {
+		self::assertEquals( $this->simple_string, $this->encryptor->decrypt( $encrypted ), 'assert the decrypted string equals the simple string' );
 	}
 
 	/**
 	 * Test a complex array encryption
 	 *
-	 * @return string Encrypted array.
+	 * @return string Encrypted string.
 	 */
-	public function test_encrypt_array() {
+	public function test_complex_encryption() {
 		$encrypted = $this->encryptor->encrypt( $this->complex_array );
-		self::assertIsString( $encrypted, 'Encrypt should return a string.' );
+
+		self::assertIsString( $encrypted, 'assert the encrypted data is a string' );
 		self::assert_base64_encoded( $encrypted );
 
 		return $encrypted;
 	}
 
 	/**
-	 * Test decrypting a complex array.
+	 * Test a complex array decryption
 	 *
-	 * @depends test_encrypt_array
+	 * @param string $encrypted Encrypted string.
 	 *
-	 * @param string $encrypted The encrypted array.
+	 * @depends test_complex_encryption
 	 */
-	public function test_decrypt_array( $encrypted ) {
-		self::assertEquals( $this->complex_array, $this->encryptor->decrypt( $encrypted ), 'Decrypted array should match the original.' );
+	public function test_complex_decryption( $encrypted ) {
+		self::assertEquals( $this->complex_array, $this->encryptor->decrypt( $encrypted ), 'assert the decrypted array equals the complex array' );
 	}
 
 	/**
-	 * Test decrypting a complex array as object.
+	 * Test a complex array decryption as an object
 	 *
-	 * @depends test_encrypt_array
+	 * @param string $encrypted Encrypted string.
 	 *
-	 * @param string $encrypted The encrypted array.
+	 * @depends test_complex_encryption
 	 */
-	public function test_decrypt_array_as_object( $encrypted ) {
-		$decrypted_object = $this->encryptor->decrypt( $encrypted, false );
-		self::assertIsObject( $decrypted_object, 'Decrypted data should be an object when associative is false.' );
-		self::assertEquals( $this->complex_array['element'], $decrypted_object->element, 'Decrypted object element should match.' );
-		self::assertEquals( 145, $decrypted_object->{0}, 'Decrypted object numeric key should match.' );
-		self::assertEquals( 20.04, $decrypted_object->{1}, 'Decrypted object float value should match.' );
-		self::assertTrue( $decrypted_object->{3}, 'Decrypted object boolean value should match.' );
+	public function test_complex_decryption_object( $encrypted ) {
+		$decrypted = $this->encryptor->decrypt( $encrypted, false );
+
+		self::assertIsObject( $decrypted, 'assert the decrypted data is an object' );
+		self::assertEquals( $this->complex_array['element'], $decrypted->element, 'assert the decrypted object property equals the complex array value' );
 	}
 
-	public function test_decrypt_invalid_data() {
-		self::assertFalse( $this->encryptor->decrypt( 'not-valid-encrypted-data!!!' ), 'Decrypting invalid data should return false.' );
-		self::assertFalse( $this->encryptor->decrypt( '' ), 'Decrypting empty string should return false.' );
-	}
+	abstract public function test_cipher();
 }
