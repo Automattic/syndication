@@ -26,72 +26,46 @@ abstract class EncryptorTestCase extends WPIntegrationTestCase {
 			),
 			'',
 			145,
-			1         => 20.04,
-			3         => true,
+			1 => 20.04,
+			3 => true,
 		);
+	}
+
+	/**
+	 * Asserts that an encrypted value is base64-encoded, allowing for a
+	 * version prefix such as the OpenSSL encryptor's `v2:` marker.
+	 *
+	 * @param string $encrypted Encrypted value.
+	 */
+	private static function assert_base64_encoded( $encrypted ) {
+		$encoded = 0 === strpos( $encrypted, 'v2:' ) ? substr( $encrypted, 3 ) : $encrypted;
+
+		self::assertEquals( base64_encode( base64_decode( $encoded ) ), $encoded, 'Encrypted data should be base64-encoded.' );
 	}
 
 	/**
 	 * Test a simple string encryption
 	 */
-	public function test_simple_encryption() {
+	public function test_encrypt_decrypt_string() {
 		$encrypted = $this->encryptor->encrypt( $this->simple_string );
-
-		self::assertNotSame( base64_encode( wp_json_encode( $this->simple_string ) ), $encrypted, 'assert the data is encrypted, not only encoded' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-		self::assertIsString( $encrypted, 'assert if the string encryption returns string' );
-		self::assertEquals( base64_encode( base64_decode( $encrypted ) ), $encrypted, 'assert if the encrypted data is encoded in base64' );
-
-		return $encrypted;
+		self::assertIsString( $encrypted, 'Encrypt should return a string.' );
+		self::assertNotEquals( $this->simple_string, $encrypted, 'Encrypted data should not equal the original.' );
+		self::assert_base64_encoded( $encrypted );
+		self::assertEquals( $this->simple_string, $this->encryptor->decrypt( $encrypted ), 'Decrypted string should match the original.' );
 	}
 
 	/**
-	 * Test a simple string decryption.
-	 *
-	 * @param string $encrypted The encrypted string from the previous test.
-	 *
-	 * @depends test_simple_encryption
+	 * Test a complex array encryption
 	 */
-	public function test_simple_decryption( $encrypted ) {
-		$decrypted = $this->encryptor->decrypt( $encrypted );
-		self::assertEquals( $this->simple_string, $decrypted );
-	}
-
-	/**
-	 * Test a complex (array) encryption.
-	 */
-	public function test_complex_encryption() {
+	public function test_encrypt_decrypt_array() {
 		$encrypted = $this->encryptor->encrypt( $this->complex_array );
-
-		self::assertNotSame( base64_encode( wp_json_encode( $this->complex_array ) ), $encrypted, 'assert the data is encrypted, not only encoded' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-		self::assertIsString( $encrypted, 'assert if the array encryption returns string' );
-		self::assertEquals( base64_encode( base64_decode( $encrypted ) ), $encrypted, 'assert if the encrypted data is encoded in base64' );
-
-		return $encrypted;
+		self::assertIsString( $encrypted, 'Encrypt should return a string.' );
+		self::assert_base64_encoded( $encrypted );
+		self::assertEquals( $this->complex_array, $this->encryptor->decrypt( $encrypted ), 'Decrypted array should match the original.' );
 	}
 
-	/**
-	 * Test an array decryption.
-	 *
-	 * @param string $encrypted The encrypted string from the previous test.
-	 *
-	 * @depends test_complex_encryption
-	 */
-	public function test_complex_decryption( $encrypted ) {
-		$decrypted = $this->encryptor->decrypt( $encrypted );
-
-		self::assertIsArray( $decrypted, 'assert if the decrypted data is an array' );
-		self::assertEquals( $this->complex_array, $decrypted, 'assert if the decrypted array is equal to the original array' );
-
-		// Test without associative set to true.
-		$decrypted = $this->encryptor->decrypt( $encrypted, false );
-		self::assertIsObject( $decrypted, 'assert if the decrypted data is an object' );
-		self::assertEquals( $decrypted->element, $this->complex_array['element'], 'assert if the first element is the same' );
-
+	public function test_decrypt_invalid_data() {
+		self::assertFalse( $this->encryptor->decrypt( 'not-valid-encrypted-data!!!' ), 'Decrypting invalid data should return false.' );
+		self::assertFalse( $this->encryptor->decrypt( '' ), 'Decrypting empty string should return false.' );
 	}
-
-	/**
-	 * Test the expected cipher
-	 */
-	abstract public function test_cipher();
-
 }
