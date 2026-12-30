@@ -23,7 +23,7 @@ Syndication copies posts between sites. Choose the groups of sites a post should
 - **Logs and failure handling:** every push and pull is logged under **Sites → Logs**, failed pulls are retried, and feeds that keep failing can be disabled automatically.
 - **WP-CLI:** push and pull from the shell with the `wp syndication` commands.
 
-Stored passwords and tokens are encrypted. Define `PUSH_SYNDICATE_KEY` before adding sites; see the installation steps.
+Stored passwords and tokens are encrypted with a site-specific key. You can define `PUSH_SYNDICATE_KEY` to set that key yourself; otherwise it's derived from your site's WordPress salts; see the installation steps.
 
 ### Documentation
 
