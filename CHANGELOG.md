@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-* Encrypt stored passwords, tokens and the client secret with AES-256-GCM and a random IV, keyed by `PUSH_SYNDICATE_KEY` when defined and by the site's WordPress salts otherwise, instead of AES-256-CBC with a fixed IV and a public default key. Credentials saved by earlier versions still decrypt and are upgraded on their next save; re-enter them once to protect any that aren't re-saved. Encryption now fails closed instead of storing credentials unencrypted when OpenSSL is unavailable.
+* Encrypt stored passwords, tokens and the client secret with AES-256-GCM and a random IV, keyed by `PUSH_SYNDICATE_KEY` when defined and by the site's WordPress salts otherwise, instead of AES-256-CBC with a fixed IV and a public default key. Credentials saved by earlier versions still decrypt and are upgraded on their next save; re-enter them once to protect any that aren't re-saved. Encryption now fails closed instead of storing credentials unencrypted when OpenSSL is unavailable. ([PR #328](https://github.com/Automattic/syndication/pull/328))
 
 ## [2.3.1] - 2026-12-02
 
